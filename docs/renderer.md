@@ -5,7 +5,7 @@ Heritage uses Xlib for windows and input, Clay for layout, and Picom for composi
 ## What changed
 
 - Each mapped view keeps its pixmap, graphics context and Xft draw target. Expose events copy the damaged rectangle. Input and data changes still redraw the affected view.
-- Rounded corners and outlines use a bounded cache of antialiased A8 masks. The orb uses a radial gradient. Reflections and icon textures are cached with their GdkPixbuf images.
+- Rounded corners and outlines use a bounded cache of antialiased A8 masks. The orb uses a radial gradient. Reflections and icon textures are cached with their decoded images.
 - The open launcher keeps an extra pixmap for the static glass and profile art. At 450 × 478 this costs about 840 KiB of server storage. The cache is released on close or resize. Wallpaper and windows remain live behind the glass.
 - Text uses grayscale antialiasing. The new code handles UTF-8 prefix measurement, clipping, basic wrapping, ellipses, shadows and selection. It lacks Pango's complex shaping, bidirectional layout and automatic font fallback. Test your preferred language before switching.
 - This build needs XRender 0.10 or later and a 32-bit ARGB visual. The shell does not link Cairo, Pango, GTK or GDK. The SVG loader, other apps and desktop profile can still use these libraries separately.
@@ -35,3 +35,11 @@ bash tests/redraw.sh ../heritage-reference
 ~~~
 
 See the [installation and recovery guide](install.md) for update and rollback instructions.
+
+## Image pipeline
+
+The shell and SXWM share `shell/images.c`. WebP is decoded at the target dimensions. [NanoSVG](https://github.com/memononen/nanosvg/tree/239e102ec2c691f2902e20ace2ed36ee4a35cfe6) is vendored with its license in both headers. It supports a subset of SVG. Convert complex artwork with text, filters or embedded images to WebP first.
+
+Install `media-libs/libwebp[png]` for libwebp and the `cwebp` utility. On first use of a PNG icon or profile photo, the loader pipes a snapshot to `cwebp -lossless -exact` and atomically publishes the decoded and validated result under `~/.cache/shell/<SHA256>.webp`. Identical files share one entry. Changing the content selects a new entry, even after restoring the timestamp. Old entries remain disposable. The original is only read. X11 window icon properties are already raw pixels and need no file conversion.
+
+The shell premultiplies RGBA into ARGB32 and uses XPutPixel for the X server's byte order. XRender pictures and reflections are reused across redraws. The wallpaper uses a centered fill transform on the root pixmap. The benchmark figures above predate the image migration.

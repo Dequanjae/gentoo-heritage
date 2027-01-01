@@ -18,8 +18,7 @@ static void collect(GPtrArray *pics,const char *folder) {
     while((name=g_dir_read_name(d))) {
         const char *ext=strrchr(name,'.');
         if(!ext || name[0]=='.') continue;
-        if(!g_ascii_strcasecmp(ext,".webp") || !g_ascii_strcasecmp(ext,".jpg") ||
-           !g_ascii_strcasecmp(ext,".jpeg") || !g_ascii_strcasecmp(ext,".png"))
+        if(!g_ascii_strcasecmp(ext,".webp") || !g_ascii_strcasecmp(ext,".svg"))
             g_ptr_array_add(pics,g_build_filename(folder,name,NULL));
     }
     g_dir_close(d);
@@ -37,10 +36,7 @@ static gboolean wallpaper(gpointer data) {
         if(!g_strcmp0(last,pics->pdata[i])) i=(i+1)%pics->len;
         g_free(last);
         last=g_strdup(pics->pdata[i]);
-        g_autoptr(GError) error=NULL;
-        g_autoptr(GSubprocess) process=g_subprocess_new(G_SUBPROCESS_FLAGS_NONE,&error,
-            "feh","--no-fehbg","--bg-fill",last,NULL);
-        if(!process) g_warning("%s",error->message);
+        if(!paint_wallpaper(last)) g_warning("Cannot display %s",last);
     }
     wallpaper_source=g_timeout_add_seconds(seconds(),wallpaper,NULL);
     return G_SOURCE_REMOVE;

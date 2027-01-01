@@ -9,7 +9,7 @@ const glyph={Power:'⏻',Display:'▣',Appearance:'◈',Sound:'◖))'}
 function icon(name){
  if(glyph[name])return '<i>'+glyph[name]+'</i>'
  const key=icons[name]||name
- return '<img alt="" src="'+(key.startsWith('/')?'preview/ui'+key:'personal/icons/'+key)+'.png">'
+ return '<img alt="" src="'+(key.startsWith('/')?'preview/ui'+key:'personal/icons/'+key)+'.webp">'
 }
 function btn(name,withIcon=true){
  const b=document.createElement('button')

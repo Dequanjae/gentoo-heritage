@@ -29,15 +29,14 @@ void glass_region(GArray *shape,int x,int y,int width,int height,int radius) {
         g_array_append_val(shape,span);
     }
 }
-GdkPixbuf *pix(const char *key,const char *fallback,int size) {
-    GdkPixbuf *p=NULL;
+HeritageImage *pix(const char *key,const char *fallback,int size) {
+    HeritageImage *p=NULL;
     if(key && !strchr(key,'/')) {
-        g_autofree char *file=g_strdup_printf("%s/icons/%s.png",base,key);
-        p=gdk_pixbuf_new_from_file_at_scale(file,size,size,TRUE,NULL);
-    }
-    if(!p && key && !strchr(key,'/')) {
-        g_autofree char *file=g_strdup_printf("%s/icons/%s.svg",base,key);
-        p=gdk_pixbuf_new_from_file_at_scale(file,size,size,TRUE,NULL);
+        const char *ext[]={"webp","svg","png"};
+        for(unsigned i=0;!p && i<G_N_ELEMENTS(ext);i++) {
+            g_autofree char *file=g_strdup_printf("%s/icons/%s.%s",base,key,ext[i]);
+            p=hi_load(file,size);
+        }
     }
     if(!p && fallback && !strchr(fallback,'/')) {
         const char *themes[]={"hicolor","Adwaita"};
@@ -49,12 +48,12 @@ GdkPixbuf *pix(const char *key,const char *fallback,int size) {
             g_autofree char *path=g_strdup_printf("/usr/share/icons/%s/%s/%s/%s.%s",
                 themes[i],sizes[j],dirs[k],fallback,j==3?"svg":"png");
             if(g_file_test(path,G_FILE_TEST_IS_REGULAR))
-                p=gdk_pixbuf_new_from_file_at_scale(path,size,size,TRUE,NULL);
+                p=hi_load(path,size);
         }
     }
     if(!p) {
-        p=gdk_pixbuf_new(GDK_COLORSPACE_RGB,TRUE,8,size,size);
-        gdk_pixbuf_fill(p,0x8a9accff);
+        p=hi_blank(size,size);
+        for(int i=0;i<size*size;i++) memcpy(p->rgba+4*i,(guint8[]){138,154,204,255},4);
     }
     return p;
 }

@@ -6,7 +6,7 @@
 
 Xlib creates the windows and handles input. Clay computes control positions, XRender composites the glass and icons, and Xft measures and draws the text. See the [renderer notes](renderer.md) for current text limitations. The shell uses the same rectangles for painting and hit testing. The Clay header ships with the source.
 
-GLib runs the event loop, GIO provides D-Bus and application discovery, and the standalone GdkPixbuf library decodes images. The build checks the shell linkage in CI and rejects GTK, GDK, Cairo and Pango. Independent programs such as GIMP, LXAppearance and the optional LightDM GTK greeter can still install GTK. Leave those groups out if you want a minimal setup. Existing system libraries and user themes are left in place.
+GLib runs the event loop, GIO provides D-Bus and application discovery, libwebp decodes WebP, and NanoSVG rasterizes SVG at the requested size. The build checks the shell linkage in CI and rejects GTK, GDK, Cairo and Pango. Independent programs such as GIMP, LXAppearance and the optional LightDM GTK greeter can still install GTK. Leave those groups out if you want a minimal setup. Existing system libraries and user themes are left in place.
 
 Type to search. Use Ctrl+A to select all, Shift+arrows to extend the selection and Ctrl+V to paste plain UTF-8 text up to 1 KiB. Move through results with the arrow keys, Page Up, Page Down or the scroll wheel. Tab and Shift+Tab cycle through shortcuts and controls. Enter activates the selection and Escape closes the launcher. These custom controls lack individual screen reader roles. The shell uses the first Xinerama screen, requires an ARGB visual and uses pixel dimensions without automatic HiDPI scaling.
 
@@ -36,7 +36,7 @@ The GLX configuration repaints the full frame to avoid stale pixels behind the g
 | Super + Shift + E | End the SXWM session immediately. Save your work first |
 
 - **Profile** — Set your display name and avatar in `~/.config/heritage/profile.ini` or supply `~/.face`.
-- **Wallpapers** — Add images to `~/Pictures/Wallpapers`. The slideshow starts with Geese0.webp when available, then rotates every ten minutes by default. Bundled wallpapers live in `~/.local/share/heritage/Wallpaper`.
+- **Wallpapers** — Add WebP or SVG images to `~/Pictures/Wallpapers`. The slideshow starts with Geese0.webp when available, then rotates every ten minutes by default. Bundled wallpapers live in `~/.local/share/heritage/Wallpaper`.
 - **Larry** — Click his face for unread messages. Pin up to three visible shortcuts, silence pop-ups in Settings, or right-click the dock for Ask Larry. The inbox holds up to 80 messages in memory. Avoid competing notification daemons.
 - **Power** — Suspend, restart and shutdown require login1 authorization, typically through elogind on OpenRC.
 - **Custom keybindings** — If you preserved an older `~/.config/sxwmrc`, update Super+D to run `$HOME/.local/bin/heritage-shell menu` and Super+B to run `heritage-browser`.

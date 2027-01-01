@@ -6,11 +6,11 @@ diff --git a/Makefile b/Makefile
  PREFIX = /usr/local
  
 -LIBS = -lX11 -lXinerama -lXcursor
-+LIBS = $(shell pkg-config --libs gdk-pixbuf-2.0) -lXft -lXrender -lXext -lX11 -lXinerama -lXcursor
++LIBS = "$(HERITAGE_IMAGES)" $(shell pkg-config --libs gio-2.0 libwebp) -lm -lXft -lXrender -lXext -lX11 -lXinerama -lXcursor
  
  CPPFLAGS = -D_DEFAULT_SOURCE -D_XOPEN_SOURCE=700
 -CFLAGS = -std=c99 -pedantic -Wall -Wextra -O2 ${CPPFLAGS} -I/usr/X11R6/include
-+CFLAGS = -std=c99 -pedantic -Wall -Wextra -O2 ${CPPFLAGS} -I/usr/X11R6/include $(shell pkg-config --cflags xft gdk-pixbuf-2.0)
++CFLAGS = -std=c99 -pedantic -Wall -Wextra -O2 ${CPPFLAGS} -I/usr/X11R6/include -I"$(HERITAGE_INCLUDE)" $(shell pkg-config --cflags xft glib-2.0)
  LDFLAGS = ${LIBS} -L/usr/X11R6/lib
  
  SRC = sxwm.c parser.c utils.c
@@ -227,7 +227,7 @@ diff --git a/titlebar.h b/titlebar.h
 new file mode 100644
 --- /dev/null
 +++ b/titlebar.h
-@@ -0,0 +1,577 @@
+@@ -0,0 +1,561 @@
 +/* Amethyst window decorations. Included once by sxwm.c. */
 +#include <X11/extensions/shape.h>
 +#include <X11/extensions/Xrender.h>
@@ -235,7 +235,7 @@ new file mode 100644
 +#include <X11/cursorfont.h>
 +#include <X11/Xatom.h>
 +#include <X11/Xutil.h>
-+#include <gdk-pixbuf/gdk-pixbuf.h>
++#include "images.h"
 +#include "amethyst_render.h"
 +
 +#define TB_MAX 128
@@ -362,11 +362,11 @@ new file mode 100644
 +}
 +/* Most X11 clients supply _NET_WM_ICON. Cache only the title-sized copy.
 + * Prefer matching Heritage artwork for clients without a window icon. */
-+static GdkPixbuf *tb_class_icon(Window win)
++static HeritageImage *tb_class_icon(Window win)
 +{
 +    XClassHint hint = {0};
 +    if (!XGetClassHint(dpy,win,&hint)) return NULL;
-+    GdkPixbuf *icon = NULL;
++    HeritageImage *icon = NULL;
 +    const char *names[] = {hint.res_class,hint.res_name};
 +    for (int i=0; i<2 && !icon; i++) {
 +        if (!names[i] || !*names[i] || strchr(names[i],'/') || strlen(names[i])>128) continue;
@@ -378,15 +378,15 @@ new file mode 100644
 +        else if (!strcmp(key,"chromium-browser")) id="chromium";
 +        else if (!strcmp(key,"xfwrite")) id="xfw";
 +        else if (!strcmp(key,"xfimage")) id="xfi";
-+        const char *ext[]={"png","svg"};
-+        for (int j=0; j<2 && !icon; j++) {
++        const char *ext[]={"webp","svg","png"};
++        for (int j=0; j<3 && !icon; j++) {
 +            char *path=g_strdup_printf("%s/.local/share/heritage/icons/%s.%s",g_get_home_dir(),id,ext[j]);
-+            icon=gdk_pixbuf_new_from_file_at_scale(path,TB_ICON,TB_ICON,TRUE,NULL);
++            icon=hi_load(path,TB_ICON);
 +            g_free(path);
 +        }
 +        if (!icon) {
 +            char *path=g_strdup_printf("/usr/share/pixmaps/%s.png",id);
-+            icon=gdk_pixbuf_new_from_file_at_scale(path,TB_ICON,TB_ICON,TRUE,NULL);
++            icon=hi_load(path,TB_ICON);
 +            g_free(path);
 +        }
 +        g_free(key);
@@ -401,46 +401,30 @@ new file mode 100644
 +    int format, w=0, h=0;
 +    unsigned long count,after;
 +    unsigned char *raw=NULL;
-+    GdkPixbuf *icon=NULL;
++    HeritageImage *icon=NULL;
 +    b->icon_loaded=True;
 +    b->has_icon=False;
 +    memset(b->icon,0,sizeof(b->icon));
 +    if (XGetWindowProperty(dpy,b->win,tb_icon_atom,0,1024*1024,False,XA_CARDINAL,
 +            &type,&format,&count,&after,&raw)==Success && type==XA_CARDINAL && format==32) {
 +        const unsigned long *pixels=tb_best_icon((unsigned long *)raw,count,&w,&h);
-+        if (pixels) {
-+            GdkPixbuf *src=gdk_pixbuf_new(GDK_COLORSPACE_RGB,TRUE,8,w,h);
-+            if (src) {
-+                for (int y=0;y<h;y++) {
-+                    guchar *row=gdk_pixbuf_get_pixels(src)+y*gdk_pixbuf_get_rowstride(src);
-+                    for (int x=0;x<w;x++) {
-+                        uint32_t p=(uint32_t)pixels[y*w+x];
-+                        row[4*x]=p>>16; row[4*x+1]=p>>8; row[4*x+2]=p; row[4*x+3]=p>>24;
-+                    }
-+                }
-+                int longest=w>h?w:h;
-+                icon=gdk_pixbuf_scale_simple(src,MAX(1,w*TB_ICON/longest),
-+                    MAX(1,h*TB_ICON/longest),GDK_INTERP_BILINEAR);
-+                g_object_unref(src);
-+            }
-+        }
++        if (pixels) icon=hi_native(pixels,w,h,TB_ICON);
 +    }
 +    if (raw) XFree(raw);
 +    if (!icon) icon=tb_class_icon(b->win);
 +    if (!icon) return;
-+    w=gdk_pixbuf_get_width(icon); h=gdk_pixbuf_get_height(icon);
-+    int channels=gdk_pixbuf_get_n_channels(icon);
++    w=icon->w; h=icon->h;
 +    if (w<=TB_ICON && h<=TB_ICON) {
 +        for (int y=0;y<h;y++) {
-+            const guchar *p=gdk_pixbuf_read_pixels(icon)+y*gdk_pixbuf_get_rowstride(icon);
-+            for (int x=0;x<w;x++,p+=channels) {
-+                unsigned a=channels==4?p[3]:255;
++            const guchar *p=icon->rgba+y*4*w;
++            for (int x=0;x<w;x++,p+=4) {
++                unsigned a=p[3];
 +                b->icon[y+(TB_ICON-h)/2][x+(TB_ICON-w)/2]=(a<<24)|(p[0]<<16)|(p[1]<<8)|p[2];
 +                if (a) b->has_icon=True;
 +            }
 +        }
 +    }
-+    g_object_unref(icon);
++    hi_free(icon);
 +}
 +static void tb_draw(Client *c, Bar *b, int w, int h)
 +{

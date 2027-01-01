@@ -9,9 +9,9 @@ static const char *network;
 static const char *titles[]={"Home","File System","Trash","Documents","Downloads","Pictures"};
 static void art(Canvas *c,Box b,const char *key,const char *fallback,gboolean orb) {
     static GHashTable *artwork;
-    if(!artwork) artwork=g_hash_table_new_full(g_str_hash,g_str_equal,NULL,g_object_unref);
-    GdkPixbuf *pic=g_hash_table_lookup(artwork,key);
-    if(!pic) {
+    if(!artwork) artwork=g_hash_table_new_full(g_str_hash,g_str_equal,NULL,hi_free);
+    HeritageImage *pic=g_hash_table_lookup(artwork,key);
+    if(!hi_current(pic)) {
         pic=pix(key,fallback,orb?38:33);
         g_hash_table_insert(artwork,(gpointer)key,pic);
     }

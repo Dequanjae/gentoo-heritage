@@ -54,7 +54,7 @@ else:raise AssertionError('Expected a simulated failure')
 assert not (deploy.HOME/'.local/bin/heritage-sxwm').exists()
 assert (deploy.HOME/'.config/sxwmrc').read_text()=='old\n'
 deploy.install(False,binary)
-asset=deploy.HOME/'.local/share/heritage/icons/larry.png'
+asset=deploy.HOME/'.local/share/heritage/icons/larry.webp'
 if asset.exists():
     asset.write_bytes(b'my custom Larry')
     deploy.install(False,binary)

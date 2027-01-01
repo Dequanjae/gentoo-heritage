@@ -113,21 +113,21 @@ static void free_texture(gpointer ptr) {
     g_free(t);
 }
 // Icons and their reflections live as long as the cached decoded image.
-static Picture texture(GdkPixbuf *p,gboolean reflect) {
-    Texture *t=g_object_get_data(G_OBJECT(p),"heritage-xrender");
+static Picture texture(HeritageImage *p,gboolean reflect) {
+    Texture *t=p->texture;
     if(!t) {
         t=g_new0(Texture,1);
-        g_object_set_data_full(G_OBJECT(p),"heritage-xrender",t,free_texture);
+        p->texture=t; p->destroy=free_texture;
     }
     Picture *result=reflect?&t->reflection:&t->image;
     if(*result) return *result;
-    int w=gdk_pixbuf_get_width(p),h=gdk_pixbuf_get_height(p),n=gdk_pixbuf_get_n_channels(p);
+    int w=p->w,h=p->h;
     int height=reflect?MIN(h,8):h;
     XImage *im=image_new(w,height,32);
     for(int j=0;j<height;j++) {
-        const guint8 *src=gdk_pixbuf_read_pixels(p)+(reflect?h-1-j:j)*gdk_pixbuf_get_rowstride(p);
-        for(int i=0;i<w;i++,src+=n) {
-            guint a=n==4?src[3]:255;
+        const guint8 *src=p->rgba+(reflect?h-1-j:j)*(4*w);
+        for(int i=0;i<w;i++,src+=4) {
+            guint a=src[3];
             if(reflect) a=a*.42*(height-j)/height;
             XPutPixel(im,i,j,a<<24 | (src[0]*a/255)<<16 | (src[1]*a/255)<<8 | src[2]*a/255);
         }
@@ -135,12 +135,12 @@ static Picture texture(GdkPixbuf *p,gboolean reflect) {
     *result=upload(im);
     return *result;
 }
-void paint_icon(Canvas *c,Box b,GdkPixbuf *p) {
-    int w=gdk_pixbuf_get_width(p),h=gdk_pixbuf_get_height(p);
+void paint_icon(Canvas *c,Box b,HeritageImage *p) {
+    int w=p->w,h=p->h;
     layer(c,(Box){b.x+(b.w-w)/2,b.y+(b.h-h)/2,w,h},0,FALSE,texture(p,FALSE));
 }
-void dock_art(Canvas *c,Box b,GdkPixbuf *p,gboolean orb) {
-    int w=gdk_pixbuf_get_width(p),h=gdk_pixbuf_get_height(p);
+void dock_art(Canvas *c,Box b,HeritageImage *p,gboolean orb) {
+    int w=p->w,h=p->h;
     int mid=b.x+b.w/2,x=b.x+(b.w-w+1)/2,y=b.y+(orb?(b.h-h+1)/2:4);
     if(orb) {
         tint(c,(Box){mid-29,b.y+1,58,58},-1,FALSE,0,.56);
@@ -166,15 +166,16 @@ void dock_art(Canvas *c,Box b,GdkPixbuf *p,gboolean orb) {
 }
 void icon(Canvas *c,Box b,const char *key,const char *fallback,GIcon *gio,int size) {
     static GHashTable *cache;
-    if(!cache) cache=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_object_unref);
+    if(!cache) cache=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,hi_free);
     if(g_hash_table_size(cache)>384) g_hash_table_remove_all(cache);
     g_autofree char *spec=gio?g_icon_to_string(gio):NULL;
     g_autofree char *id=g_strdup_printf("%d:%s:%s",size,key?key:"",spec?spec:fallback?fallback:"");
-    GdkPixbuf *p=g_hash_table_lookup(cache,id);
-    if(!p) {
+    HeritageImage *p=g_hash_table_lookup(cache,id);
+    if(!hi_current(p)) {
+        p=NULL;
         if(gio && G_IS_FILE_ICON(gio)) {
             g_autofree char *path=g_file_get_path(g_file_icon_get_file(G_FILE_ICON(gio)));
-            if(path) p=gdk_pixbuf_new_from_file_at_scale(path,size,size,TRUE,NULL);
+            if(path) p=hi_load(path,size);
         } else if(gio && G_IS_THEMED_ICON(gio)) {
             fallback=g_themed_icon_get_names(G_THEMED_ICON(gio))[0];
         }
@@ -182,4 +183,34 @@ void icon(Canvas *c,Box b,const char *key,const char *fallback,GIcon *gio,int si
         g_hash_table_insert(cache,g_steal_pointer(&id),p);
     }
     paint_icon(c,b,p);
+}
+
+// Keep the advertised root pixmap alive for Picom until its replacement is ready.
+gboolean paint_wallpaper(const char *path) {
+    static Pixmap previous;
+    int screen=DefaultScreen(display);
+    int w=DisplayWidth(display,screen),h=DisplayHeight(display,screen);
+    HeritageImage *im=hi_load(path,MIN(8192,MAX(w,h)));
+    if(!im) return FALSE;
+    Picture src=texture(im,FALSE);
+    double scale=MIN((double)im->w/w,(double)im->h/h);
+    XTransform cover={{{XDoubleToFixed(scale),0,XDoubleToFixed((im->w-w*scale)/2)},
+                       {0,XDoubleToFixed(scale),XDoubleToFixed((im->h-h*scale)/2)},
+                       {0,0,XDoubleToFixed(1)}}};
+    XRenderSetPictureTransform(display,src,&cover);
+    XRenderSetPictureFilter(display,src,FilterBilinear,NULL,0);
+    Pixmap next=XCreatePixmap(display,root,w,h,DefaultDepth(display,screen));
+    Picture dest=XRenderCreatePicture(display,next,
+        XRenderFindVisualFormat(display,DefaultVisual(display,screen)),0,NULL);
+    XRenderComposite(display,PictOpSrc,src,None,dest,0,0,0,0,0,0,w,h);
+    XRenderFreePicture(display,dest);
+    hi_free(im);
+    XSetWindowBackgroundPixmap(display,root,next);
+    XChangeProperty(display,root,XInternAtom(display,"_XROOTPMAP_ID",False),
+        XA_PIXMAP,32,PropModeReplace,(unsigned char *)&next,1);
+    XClearWindow(display,root);
+    if(previous) XFreePixmap(display,previous);
+    previous=next;
+    XFlush(display);
+    return TRUE;
 }

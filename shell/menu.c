@@ -25,7 +25,7 @@ static int caret,anchor;
 static Layout ui;
 static gboolean all,armed;
 static char *username,*error_text,*browser_name;
-static GdkPixbuf *avatar;
+static HeritageImage *avatar;
 static GList *apps;
 static GPtrArray *results;
 static int selected,first,hover,focus,pressed;
@@ -38,7 +38,7 @@ void dismiss_menu(void) {
     g_clear_pointer(&username,g_free);
     g_clear_pointer(&browser_name,g_free);
     g_clear_pointer(&error_text,g_free);
-    g_clear_object(&avatar);
+    g_clear_pointer(&avatar,hi_free);
     g_clear_pointer(&results,g_ptr_array_unref);
     g_list_free_full(apps,g_object_unref);
     apps=NULL;
@@ -58,7 +58,7 @@ static void profile(void) {
     if(photo) g_strstrip(photo);
     g_autofree char *path=(!photo || !*photo)?g_build_filename(HOME,".face",NULL):
         g_str_has_prefix(photo,"~/")?g_build_filename(HOME,photo+2,NULL):g_strdup(photo);
-    avatar=gdk_pixbuf_new_from_file_at_scale(path,54,54,TRUE,NULL);
+    avatar=hi_load(path,54);
     if(!avatar) avatar=pix("portrait","avatar-default",54);
     const char *account=g_get_real_name();
     if(!account || !strcmp(account,"Unknown") || !*account) account=g_get_user_name();

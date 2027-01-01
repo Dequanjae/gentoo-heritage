@@ -13,7 +13,7 @@ jobs:
       - name: Install test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config libx11-dev libxinerama-dev libxcursor-dev libxft-dev libxrender-dev libxext-dev libglib2.0-dev libgdk-pixbuf-2.0-dev librsvg2-common stterm xdotool xvfb xauth dbus-x11 x11-utils x11-xserver-utils libnotify-bin wmctrl picom feh scrot imagemagick adwaita-icon-theme
+          sudo apt-get install -y build-essential pkg-config libx11-dev libxinerama-dev libxcursor-dev libxft-dev libxrender-dev libxext-dev libglib2.0-dev libwebp-dev webp stterm xdotool xvfb xauth dbus-x11 x11-utils x11-xserver-utils libnotify-bin wmctrl picom scrot imagemagick adwaita-icon-theme
       - name: Test, build and start a virtual session
         run: |
           export PATH=/usr/bin:/bin
@@ -24,6 +24,12 @@ jobs:
           grep -F libXft.so /tmp/shell-deps
           grep -F libXrender.so /tmp/shell-deps
           bash install.sh build sxwm
+          ldd build/sxwm/sxwm | tee /tmp/wm-deps
+          for deps in /tmp/{shell,wm}-deps; do
+            grep -F libwebp.so "$deps"
+            if grep -E "lib(gtk|gdk|cairo|pango|rsvg)[_.-]" "$deps"; then exit 1; fi
+          done
+          bash tests/images.sh
           bash tests/smoke.sh
           LIBGL_ALWAYS_SOFTWARE=1 HERITAGE_PICOM=picom bash tests/smoke.sh
       - name: Deploy and restore from the interactive menu in a temporary home
@@ -46,9 +52,10 @@ jobs:
           sparse-checkout: |
             shell
             vendor/clay
+            personal/icons
       - name: Compare synchronized redraws on Xvfb
         run: |
-          sudo apt-get install -y libpango1.0-dev libcairo2-dev
+          sudo apt-get install -y libpango1.0-dev libcairo2-dev libgdk-pixbuf-2.0-dev librsvg2-common
           bash tests/redraw.sh build/reference
       - uses: actions/upload-artifact@v4
         if: always()

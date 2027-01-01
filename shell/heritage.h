@@ -1,7 +1,7 @@
 #pragma once
 #include <gio/gio.h>
 #include <glib/gstdio.h>
-#include <gdk-pixbuf/gdk-pixbuf.h>
+#include "images.h"
 #include <X11/Xft/Xft.h>
 #include <X11/extensions/Xrender.h>
 #include <X11/Xlib.h>
@@ -53,8 +53,8 @@ void add_hit(View *,Box,int);
 void button(View *,Canvas *,Box,int,const char *);
 void grid(Box,Box *,int,int,int);
 void icon(Canvas *,Box,const char *,const char *,GIcon *,int);
-void paint_icon(Canvas *,Box,GdkPixbuf *);
-void dock_art(Canvas *,Box,GdkPixbuf *,gboolean);
+void paint_icon(Canvas *,Box,HeritageImage *);
+void dock_art(Canvas *,Box,HeritageImage *,gboolean);
 Box inset(Box,int);
 Box offset(Box,int);
 void fill(Canvas *,Box,unsigned,double);
@@ -71,7 +71,7 @@ typedef struct { const char *title, *key, *fallback, *command; } App;
 extern const App favorites[9];
 extern char *base, *prefs;
 void glass_region(GArray *,int,int,int,int,int);
-GdkPixbuf *pix(const char *,const char *,int);
+HeritageImage *pix(const char *,const char *,int);
 void message(const char *);
 gboolean run(const char *,const char *);
 const char *resolve(const char *);
@@ -85,3 +85,4 @@ void larry(const char *);
 void menu_error(const char *);
 gboolean browser(gboolean);
 void refresh_tasks(void);
+gboolean paint_wallpaper(const char *path);

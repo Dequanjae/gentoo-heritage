@@ -4,7 +4,9 @@ A Black Glass desktop for **Gentoo amd64, OpenRC and X11**. Open the launcher fr
 
 The native C shell uses **XRender and Xft** by default. Xlib handles windows and input, Clay lays out controls, and Picom blurs the glass. Patched SXWM draws each window’s title bar and application icon.
 
-![Running Heritage session with the launcher, title-bar icons, Settings and Larry](preview/Heritage-C-Shell.png)
+The shell and SXWM share libwebp and NanoSVG. Bundled artwork ships as WebP. PNG app icons are converted on demand with cwebp and cached in `~/.cache/shell`.
+
+![Running Heritage session with the launcher, title-bar icons, Settings and Larry](preview/Heritage-C-Shell.webp)
 
 [Desktop guide](docs/desktop.md) · [Installer and recovery](docs/install.md) · [Renderer benchmarks](docs/renderer.md) · [Tests](https://github.com/Dequanjae/gentoo-heritage/actions)
 
