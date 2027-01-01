@@ -5,7 +5,7 @@ export PATH="$HOME/.local/bin:$PATH"
 export GDK_BACKEND=x11 GTK_THEME=Heritage
 python3 deploy.py
 timeout 60s dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' bash -eu <<'RUN'
-export HERITAGE_PICOM=picom-xrender
+export HERITAGE_PICOM=${HERITAGE_PICOM:-picom-xrender}
 heritage-session &
 session=$!
 trap 'kill "$session" 2>/dev/null || true' EXIT
@@ -33,7 +33,7 @@ EOF
 heritage-shell menu
 sleep .4
 xdotool type --delay 25 "needle heritage"
-xdotool key Return
+xdotool key Down Up Return
 for i in {1..20};do test ! -e "$HOME/test-launched" || break; sleep .1; done
 test -e "$HOME/test-launched"
 echo "Launcher search, application launch and notification replacement passed"
@@ -61,7 +61,8 @@ notify-send -i network-wired -t 5000 'Network' 'Connected to the network'
 heritage-shell menu
 sleep 2
 xwininfo -root -tree | grep -i "Heritage Launcher"
-scrot "$PWD/session-test.png"
+pgrep -u "$(id -u)" -x picom >/dev/null
+scrot "$PWD/session-test-$HERITAGE_PICOM.png"
 xdotool key Escape
 sleep .3
 if xwininfo -root -tree | grep -i "Heritage Launcher";then exit 1;fi
