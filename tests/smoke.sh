@@ -32,6 +32,18 @@ Exec=/usr/bin/touch $HOME/test-launched
 EOF
 heritage-shell menu
 sleep .4
+# Exercise the actual Clay switcher and a mouse-selected search result.
+launcher=$(xdotool search --onlyvisible --name "Heritage Launcher" | head -1)
+xdotool mousemove --window "$launcher" 100 382 click 1
+sleep .2
+xdotool type --delay 25 "needle heritage"
+sleep .25
+xdotool mousemove --window "$launcher" 65 110 click 1
+for i in {1..30};do test ! -e "$HOME/test-launched" || break; sleep .1; done
+test -e "$HOME/test-launched"
+rm "$HOME/test-launched"
+heritage-shell menu
+sleep .4
 xdotool type --delay 25 "needle heritage"
 xdotool key Down Up Return
 for i in {1..20};do test ! -e "$HOME/test-launched" || break; sleep .1; done
