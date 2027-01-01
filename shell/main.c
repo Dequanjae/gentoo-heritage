@@ -2,14 +2,15 @@
 
 char *base, *prefs;
 const App favorites[] = {
-    {"XFE","xfe","system-file-manager","xfe"},
+    {"XFE File Manager","xfe","system-file-manager","xfe"},
     {"Browser","chromium","chromium","heritage-browser"},
-    {"GIMP","gimp","gimp","gimp"},
-    {"Terminal","st","utilities-terminal","heritage-terminal"},
-    {"Ark","ark","ark","ark"},
+    {"GIMP Image Editor","gimp","gimp","gimp"},
+    {"st Terminal","st","utilities-terminal","heritage-terminal"},
+    {"Ark Archive Manager","ark","ark","ark"},
     {"Steam","steam","steam","steam"},
-    {"X File Image","xfi","image-x-generic","xfi"},
-    {"X File Write","xfw","accessories-text-editor","xfw"}
+    {"X File Image (xfi)","xfi","image-x-generic","xfi"},
+    {"X File Write (xfw)","xfw","accessories-text-editor","xfw"},
+    {"X File Package (xfp)","xfp","package-x-generic","xfp"}
 };
 
 Widget *named(Widget *w,const char *id) {
@@ -55,6 +56,10 @@ GdkPixbuf *pix(const char *key,const char *fallback,int size) {
     GdkPixbuf *p=NULL;
     if(key && !strchr(key,'/')) {
         g_autofree char *file=g_strdup_printf("%s/icons/%s.png",base,key);
+        p=gdk_pixbuf_new_from_file_at_scale(file,size,size,TRUE,NULL);
+    }
+    if(!p && key && !strchr(key,'/')) {
+        g_autofree char *file=g_strdup_printf("%s/icons/%s.svg",base,key);
         p=gdk_pixbuf_new_from_file_at_scale(file,size,size,TRUE,NULL);
     }
     const char *icons[]={fallback,"application-x-executable","image-missing"};
@@ -180,6 +185,7 @@ int main(int argc,char **argv) {
     g_mkdir_with_parents(prefs,0700);
     css("dock.css",700);
     css("menu.css",600);
+    css("settings.css",650);
     start_dock();
     start_inbox();
     start_wallpaper();

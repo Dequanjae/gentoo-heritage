@@ -84,7 +84,10 @@ static gboolean activate(Widget *w,GdkEventButton *e,gpointer path) {
     if(e->button!=1) return context(w,e,NULL);
     g_autoptr(GList) children=gtk_container_get_children(GTK_CONTAINER(gtk_widget_get_parent(w)));
     for(GList *i=children;i;i=i->next) gtk_toggle_button_set_active(i->data,i->data==w);
-    if(e->type==GDK_2BUTTON_PRESS) run("xfe",path);
+    if(e->type==GDK_2BUTTON_PRESS) {
+        if(!strcmp(path,"trash:///")) run("xdg-open",path);
+        else run("xfe",path);
+    }
     return TRUE;
 }
 static void shortcuts(GdkScreen *s,gpointer data) {
@@ -97,14 +100,14 @@ static void shortcuts(GdkScreen *s,gpointer data) {
     gtk_widget_set_visual(desktop,gdk_screen_get_rgba_visual(screen));
     gtk_window_set_accept_focus(GTK_WINDOW(desktop),FALSE);
     gtk_window_set_keep_below(GTK_WINDOW(desktop),TRUE);
-    Widget *column=V(14);
+    Widget *column=V(19);
     ADD(desktop,column);
-    const char *titles[]={"Home","File System","Documents","Downloads","Pictures"};
-    for(int i=0;i<5;i++) {
-        g_autofree char *path=i==0 ? g_strdup(HOME) : i==1 ? g_strdup("/") : g_build_filename(HOME,titles[i],NULL);
-        if(!g_file_test(path,G_FILE_TEST_IS_DIR)) continue;
+    const char *titles[]={"Home","File System","Trash","Documents","Downloads","Pictures"};
+    for(int i=0;i<6;i++) {
+        g_autofree char *path=i==0 ? g_strdup(HOME) : i==1 ? g_strdup("/") : i==2 ? g_strdup("trash:///") : g_build_filename(HOME,titles[i],NULL);
+        if(i!=2 && !g_file_test(path,G_FILE_TEST_IS_DIR)) continue;
         Widget *b=gtk_toggle_button_new(),*inner=V(2);
-        ADD(inner,image(i==0?"home":i==1?"root":titles[i],i?"folder":"user-home",44));
+        ADD(inner,image(i==0?"home":i==1?"root":i==2?"trash":titles[i],i?"folder":"user-home",36));
         ADD(inner,gtk_label_new(titles[i]));
         ADD(b,inner);
         ON(b,"button-press-event",activate,path);
@@ -152,6 +155,7 @@ static void task_result(GObject *source,GAsyncResult *result,gpointer data) {
         g_autofree char *key=g_ascii_strdown(dot?dot+1:parts[2],-1);
         g_autofree char *title=g_strjoinv(" ",fields+j);
         char *id=g_strdup(parts[0]);
+        if(!g_ascii_strcasecmp(key,"heritage-shell")) { g_free(key); key=g_strdup("gear"); }
         Widget *b=button(image(key,key,24),title,G_CALLBACK(focus_task),id);
         g_object_set_data_full(G_OBJECT(b),"id",id,g_free);
         ADD(tasks,b);
@@ -161,8 +165,8 @@ static void task_result(GObject *source,GAsyncResult *result,gpointer data) {
 }
 static gboolean tick(gpointer data) {
     g_autoptr(GDateTime) now=g_date_time_new_now_local();
-    g_autofree char *stamp=g_date_time_format(now,"%I:%M %p\n%a, %b %d");
-    gtk_label_set_text(GTK_LABEL(clock_text),stamp);
+    g_autofree char *stamp=g_date_time_format(now,"<b>%I:%M %p</b>\n<small>%a, %b %d</small>");
+    gtk_label_set_markup(GTK_LABEL(clock_text),stamp);
     const char *icon="network-offline";
     GDir *dir=g_dir_open("/sys/class/net",0,NULL);
     const char *name;
@@ -174,7 +178,8 @@ static gboolean tick(gpointer data) {
         icon="network-wired";
     }
     if(dir) g_dir_close(dir);
-    gtk_image_set_from_icon_name(GTK_IMAGE(network),icon,GTK_ICON_SIZE_SMALL_TOOLBAR);
+    g_autoptr(GdkPixbuf) net=pix(!strcmp(icon,"network-wired")?"monitor":!strcmp(icon,"network-wireless")?"signal":NULL,icon,22);
+    gtk_image_set_from_pixbuf(GTK_IMAGE(network),net);
     dir=g_dir_open("/sys/class/power_supply",0,NULL);
     gtk_label_set_text(GTK_LABEL(battery),"");
     while(dir && (name=g_dir_read_name(dir))) {
@@ -220,7 +225,7 @@ void start_dock(void) {
     PACK(slab,pins,FALSE,0);
     network=gtk_image_new();
     PACK(slab,button(network,"Network",G_CALLBACK(perform),"nm-connection-editor"),FALSE,0);
-    PACK(slab,button(image("sound","audio-volume-high",19),"Sound",G_CALLBACK(perform),"pavucontrol"),FALSE,0);
+    PACK(slab,button(image("speaker","audio-volume-high",22),"Sound",G_CALLBACK(perform),"pavucontrol"),FALSE,0);
     battery=label("");
     PACK(slab,battery,FALSE,2);
     Widget *face=gtk_overlay_new();

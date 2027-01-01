@@ -85,7 +85,8 @@ static void panel(Notice *n,gboolean automatic,gboolean help) {
     popup=glass("popup",GTK_WINDOW_POPUP);
     Widget *row=H(4),*box=named(V(5),"bubble");
     ADD(popup,row);
-    PACK(row,image("larry","dialog-information",72),FALSE,0);
+    if(automatic) named(box,"toast");
+    if(!automatic) PACK(row,image("larry","dialog-information",72),FALSE,0);
     ADD(row,box);
     if(!n && items) n=items->data;
     if(help) {
@@ -94,19 +95,30 @@ static void panel(Notice *n,gboolean automatic,gboolean help) {
     } else if(n) {
         visible=n->id;
         if(!automatic) n->unread=FALSE;
+        if(automatic) {
+            Widget *toast=H(9),*text=V(3);
+            PACK(toast,image(NULL,n->icon,26),FALSE,0);
+            line(text,n->summary,48);
+            line(text,n->body,95);
+            PACK(toast,text,TRUE,0);
+            ADD(box,button(toast,"Open notifications",G_CALLBACK(perform),"@Show"));
+        } else {
         line(box,n->summary,65);
         line(box,n->body,185);
         Widget *bar=H(4);
         const char *actions[]={n->pinned?"Unpin":"Pin","Dismiss","Next"};
         for(int i=0;i<3;i++) ADD(bar,button(label(actions[i]),NULL,G_CALLBACK(action),GINT_TO_POINTER(i+1)));
         ADD(box,bar);
+        }
         if(automatic && n->timeout)
             timer=g_timeout_add(n->timeout<0?5500:MAX(n->timeout,1000),expire,NULL);
     } else line(box,"No notifications",65);
+    if(!automatic) {
     Widget *bar=H(4);
     ADD(bar,button(label("Ask Larry"),NULL,G_CALLBACK(perform),"@Help"));
     ADD(bar,button(label("Close"),NULL,G_CALLBACK(close_popup),NULL));
     ADD(box,bar);
+    }
     refresh();
     gtk_widget_show_all(popup);
     int width,height;

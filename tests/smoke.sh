@@ -4,7 +4,7 @@ export HOME=$(mktemp -d)
 export PATH="$HOME/.local/bin:$PATH"
 export GDK_BACKEND=x11 GTK_THEME=Heritage
 python3 deploy.py
-timeout 60s dbus-run-session -- xvfb-run -a bash -eu <<'RUN'
+timeout 60s dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' bash -eu <<'RUN'
 export HERITAGE_PICOM=picom-xrender
 heritage-session &
 session=$!
@@ -41,11 +41,25 @@ heritage-shell power
 sleep .4
 xwininfo -root -tree | grep -i "Gentoo Heritage .* Power"
 wmctrl -c "Gentoo Heritage — Power" || true
-notify-send -t 0 'Gentoo Heritage' 'Testing Larry'
+st -t "st — Suckless Terminal" -g 88x18 &
+sleep .6
+term=$(xdotool search --onlyvisible --name 'Suckless Terminal' | head -1)
+xdotool windowmove "$term" 383 48
+xdotool type --window "$term" 'ls ~/.local/bin/heritage-*'
+xdotool key --window "$term" Return
+sleep .4
 heritage-shell settings
 sleep 2
 kill -0 "$session"
 xwininfo -root -tree | grep -i 'system settings'
+settings=$(xdotool search --onlyvisible --name 'Gentoo System Settings' | head -1)
+xdotool windowmove "$settings" 504 116
+sleep .4
+xdotool mousemove --window "$settings" 71 126 click 1
+sleep .3
+xdotool mousemove --window "$settings" 70 87 click 1
+xdotool mousemove 1130 690
+notify-send -i network-wired -t 5000 'Network' 'Connected to the network'
 heritage-shell menu
 sleep 2
 xwininfo -root -tree | grep -i "Heritage Launcher"

@@ -5,7 +5,7 @@
 
 typedef GtkWidget Widget;
 typedef struct { const char *title, *key, *fallback, *command; } App;
-extern const App favorites[8];
+extern const App favorites[9];
 extern char *base, *prefs;
 extern Widget *dock, *badge, *pins;
 #define ADD(p,c) gtk_container_add(GTK_CONTAINER(p),c)
