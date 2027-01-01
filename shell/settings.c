@@ -2,7 +2,8 @@
 
 static char *interval,*quiet,*last,*personal,*bundled;
 static guint wallpaper_source;
-static Widget *windows[2];
+static View settings,power;
+static int page,confirm;
 
 static int seconds(void) {
     g_autofree char *text=NULL;
@@ -51,15 +52,15 @@ void start_wallpaper(void) {
     bundled=g_build_filename(base,"Wallpaper",NULL);
     wallpaper(NULL);
 }
-static void set_interval(GtkSpinButton *b,gpointer data) {
-    g_autofree char *text=g_strdup_printf("%d",gtk_spin_button_get_value_as_int(b)*60);
+static void set_interval(int delta) {
+    g_autofree char *text=g_strdup_printf("%d",CLAMP(seconds()/60+delta,1,120)*60);
     g_autoptr(GError) error=NULL;
     if(!g_file_set_contents(interval,text,-1,&error)) { message(error->message); return; }
     g_source_remove(wallpaper_source);
     wallpaper_source=g_timeout_add_seconds(seconds(),wallpaper,NULL);
 }
-static void silence(GtkToggleButton *b,gpointer data) {
-    if(gtk_toggle_button_get_active(b)) {
+static void silence(void) {
+    if(!g_file_test(quiet,G_FILE_TEST_EXISTS)) {
         if(!g_file_set_contents(quiet,"",0,NULL)) message("Could not save quiet mode");
     } else if(g_remove(quiet)) message("Could not disable quiet mode");
 }
@@ -68,19 +69,13 @@ static void power_done(GObject *source,GAsyncResult *res,gpointer data) {
     g_autoptr(GVariant) reply=g_dbus_connection_call_finish(G_DBUS_CONNECTION(source),res,&error);
     if(!reply) message(error->message);
 }
-static void choose(GtkButton *b,gpointer data) {
-    const char *cmd=data;
+static void choose(const char *cmd) {
     if(!strcmp(cmd,"wallpapers")) {
         run("xfe",g_file_test(personal,G_FILE_TEST_IS_DIR)?personal:
             g_file_test(bundled,G_FILE_TEST_IS_DIR)?bundled:HOME);
         return;
     }
-    if(*cmd!='!') { perform(GTK_WIDGET(b),data); return; }
-    Widget *d=gtk_message_dialog_new(GTK_WINDOW(windows[1]),GTK_DIALOG_MODAL,GTK_MESSAGE_QUESTION,
-        GTK_BUTTONS_OK_CANCEL,"%s? Save your work first.",gtk_button_get_label(b));
-    int result=gtk_dialog_run(GTK_DIALOG(d));
-    gtk_widget_destroy(d);
-    if(result!=GTK_RESPONSE_OK) return;
+    if(*cmd!='!') { perform(cmd); return; }
     if(!strcmp(cmd,"!Logout")) { run("xdotool key --clearmodifiers super+shift+e",NULL); return; }
     g_autoptr(GError) error=NULL;
     g_autoptr(GDBusConnection) bus=g_bus_get_sync(G_BUS_TYPE_SYSTEM,NULL,&error);
@@ -102,143 +97,110 @@ static const Category categories[]={
     {"Notifications & Larry","larry","dialog-information","Desktop notifications and helpful hints","View notifications","@Show"},
     {"System & Power","drive","system-shutdown","Session information and power preferences","Power options","@power"}
 };
-static Widget *nav[G_N_ELEMENTS(categories)],*content,*crumb,*back;
-
-static void control(Widget *box,const char *title,const char *cmd) {
-    Widget *b=gtk_button_new_with_label(title);
-    gtk_widget_set_halign(b,GTK_ALIGN_START);
-    ON(b,"clicked",choose,(gpointer)cmd);
-    PACK(box,b,FALSE,2);
+static void navigate(View *v,int id) {
+    if(id<=6) {
+        page=id;
+        g_autofree char *s=g_strconcat("Gentoo System Settings — ",categories[id].title,NULL);
+        title(v,id?s:"Gentoo System Settings");
+    } else if(id==7 && page) choose(categories[page].command);
+    else if(id==8) choose("lxappearance");
+    else if(id==9 || id==10) set_interval(id==9?-1:1);
+    else if(id==11) silence();
+    else if(id==12) larry("Help");
+    else if(id>=20) { navigate(v,id-20); return; }
+    redraw(v);
 }
-static void navigate(Widget *sender,gpointer index);
-static void overview(void) {
-    Widget *grid=gtk_grid_new();
-    gtk_grid_set_column_homogeneous(GTK_GRID(grid),TRUE);
-    gtk_grid_set_column_spacing(GTK_GRID(grid),14);
-    for(unsigned i=1;i<G_N_ELEMENTS(categories);i++) {
-        const Category *c=&categories[i];
-        Widget *row=H(12),*desc=V(10);
-        PACK(row,image(c->icon,c->fallback,40),FALSE,0);
-        PACK(desc,named(label(c->title),"category"),FALSE,0);
-        Widget *hint=named(label(c->description),"description");
-        gtk_label_set_line_wrap(GTK_LABEL(hint),TRUE);
-        gtk_label_set_max_width_chars(GTK_LABEL(hint),23);
-        PACK(desc,hint,FALSE,0);
-        gtk_widget_set_valign(desc,GTK_ALIGN_CENTER);
-        PACK(row,desc,TRUE,0);
-        Widget *b=named(button(row,NULL,G_CALLBACK(navigate),GUINT_TO_POINTER(i)),"category-link");
-        gtk_grid_attach(GTK_GRID(grid),b,(i-1)%2,(i-1)/2,1,1);
+static void centre(View *v,cairo_t *c) {
+    int w=v->width,h=v->height;
+    const Category *current=&categories[page];
+    color(c,0xffffff,1); cairo_paint(c);
+    bevel(c,(Box){0,0,w,40},0,0xfdfdfd,0xb6b7b9,0x777777,1);
+    button(v,c,(Box){8,7,26,25},0,"‹");
+    bevel(c,(Box){41,7,w-50,25},1,0xffffff,0xfefefe,0x999999,1);
+    g_autofree char *path=g_strconcat("System Settings    ›    ",current->title,NULL);
+    type(c,(Box){49,6,w-60,26},path,11,FALSE,FALSE,0x354351);
+    bevel(c,(Box){0,40,190,h-67},0,0xe6f0fa,0xbdcad8,0x9ba5ac,1);
+    type(c,(Box){14,47,170,30},"Control centre",12,TRUE,FALSE,0x15304c);
+    Box nav[7];
+    grid((Box){8,82,174,234},nav,1,7,1);
+    for(int i=0;i<7;i++) {
+        Box b=nav[i];
+        add_hit(v,b,i+20);
+        if(page==i || v->hover==i+20) bevel(c,b,2,0xffffff,0xd9eaf9,0x719bc2,1);
+        icon(c,(Box){b.x+4,b.y,21,b.h},categories[i].icon,categories[i].fallback,NULL,17);
+        type(c,offset(b,30),categories[i].title,11,FALSE,FALSE,0x17334d);
     }
-    PACK(content,grid,FALSE,0);
+    type(c,(Box){210,54,w-224,36},page?current->title:current->description,19,FALSE,FALSE,0x445565);
+    if(!page) {
+        Box tiles[6];
+        grid((Box){206,102,w-222,MIN(320,h-138)},tiles,2,3,8);
+        for(int i=1;i<=6;i++) {
+            Box b=tiles[i-1];
+            const Category *a=&categories[i];
+            add_hit(v,b,i);
+            if(v->hover==i) bevel(c,b,3,0xf8fcff,0xe3effc,0x88b6de,1);
+            icon(c,(Box){b.x,b.y,48,b.h},a->icon,a->fallback,NULL,38);
+            type(c,(Box){b.x+53,b.y+10,b.w-55,23},a->title,12,TRUE,FALSE,0x151515);
+            lines(c,(Box){b.x+53,b.y+38,b.w-55,b.h-40},a->description,11,0x52565c);
+            color(c,0xcccccc,1);cairo_rectangle(c,b.x,b.y+b.h-1,b.w,1);cairo_fill(c);
+        }
+    } else {
+        type(c,(Box){210,95,w-225,28},current->description,12,FALSE,FALSE,0x445566);
+        button(v,c,(Box){210,140,200,30},7,current->action);
+        if(page==1) {
+            if(resolve("lxappearance")) button(v,c,(Box){210,180,200,30},8,"Themes and fonts");
+            g_autofree char *t=g_strdup_printf("Change wallpaper every %d minutes",MAX(1,seconds()/60));
+            type(c,(Box){210,227,256,28},t,12,FALSE,FALSE,0x192632);
+            button(v,c,(Box){470,227,32,28},9,"−");
+            button(v,c,(Box){506,227,32,28},10,"+");
+        } else if(page==5) {
+            button(v,c,(Box){210,180,200,30},11,g_file_test(quiet,G_FILE_TEST_EXISTS)?"Enable Larry pop-ups":"Silence Larry pop-ups");
+            button(v,c,(Box){210,220,200,30},12,"Ask Larry");
+        } else if(page==6) {
+            g_autofree char *info=g_strdup_printf("%s on %s   •   SXWM / X11",g_get_user_name(),g_get_host_name());
+            type(c,(Box){210,180,w-224,28},info,12,FALSE,FALSE,0x192632);
+        }
+    }
+    bevel(c,(Box){0,h-27,w,27},0,0xf9f9f9,0xcccccc,0x999999,1);
+    type(c,(Box){10,h-27,200,27},"Gentoo Heritage",11,FALSE,FALSE,0x383838);
 }
-static void navigate(Widget *sender,gpointer index) {
-    unsigned id=GPOINTER_TO_UINT(index);
-    const Category *c=&categories[id];
-    for(unsigned i=0;i<G_N_ELEMENTS(nav);i++)
-        named(nav[i],i==id?"selected-page":"page");
-    gtk_widget_set_sensitive(back,id!=0);
-    g_autofree char *path=g_strconcat("System Settings   ›   ",c->title,NULL);
-    g_autofree char *title=g_strconcat("Gentoo System Settings — ",c->title,NULL);
-    gtk_window_set_title(GTK_WINDOW(windows[0]),id?title:"Gentoo System Settings");
-    gtk_label_set_text(GTK_LABEL(crumb),path);
-    clear_box(content);
-    PACK(content,named(label(id?c->title:c->description),"page-title"),FALSE,0);
-    if(!id) overview();
-    else {
-        PACK(content,named(label(c->description),"description"),FALSE,4);
-        control(content,c->action,c->command);
-    }
-    if(id==1) {
-        if(resolve("lxappearance")) control(content,"Themes and fonts","lxappearance");
-        Widget *line=H(10),*spin=gtk_spin_button_new_with_range(1,120,1);
-        gtk_spin_button_set_value(GTK_SPIN_BUTTON(spin),seconds()/60.0);
-        ON(spin,"value-changed",set_interval,NULL);
-        ADD(line,label("Change wallpaper every (minutes)"));
-        ADD(line,spin);
-        PACK(content,line,FALSE,4);
-    } else if(id==5) {
-        Widget *toggle=gtk_check_button_new_with_label("Silence Larry pop-ups");
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(toggle),g_file_test(quiet,G_FILE_TEST_EXISTS));
-        ON(toggle,"toggled",silence,NULL);
-        PACK(content,toggle,FALSE,4);
-        control(content,"Ask Larry","@Help");
-    } else if(id==6) {
-        g_autofree char *info=g_strdup_printf("%s on %s   •   SXWM / X11",g_get_user_name(),g_get_host_name());
-        PACK(content,label(info),FALSE,6);
-    }
-    gtk_widget_show_all(content);
+static const char *names[]={"Lock","Suspend","Restart","Shut down","Log out"};
+static const char *cmds[]={"i3lock -c 101010","!Suspend","!Reboot","!PowerOff","!Logout"};
+static void power_click(View *v,int id) {
+    if(confirm && id==6) { int n=confirm; confirm=0; drop(v); choose(cmds[n]); return; }
+    if(!confirm && id==0) { drop(v); choose(cmds[0]); return; }
+    confirm=id>0 && id<5?id:0;
+    v->hover=-1;
+    redraw(v);
 }
-static void settings(Widget *w) {
-    named(w,"control-center");
-    GdkRectangle m=area();
-    gtk_window_set_default_size(GTK_WINDOW(w),MIN(m.width-36,724),MIN(m.height-128,548));
-    Widget *box=V(0),*bar=named(H(8),"address"),*body=H(0);
-    ADD(w,box);
-    back=button(label("‹"),"Back to overview",G_CALLBACK(navigate),NULL);
-    crumb=named(label(""),"breadcrumb");
-    PACK(bar,back,FALSE,0);
-    PACK(bar,crumb,TRUE,0);
-    PACK(box,bar,FALSE,0);
-    PACK(box,body,TRUE,0);
-    Widget *sidebar=named(V(1),"sidebar");
-    gtk_widget_set_size_request(sidebar,190,-1);
-    PACK(sidebar,named(label("Control centre"),"side-title"),FALSE,0);
-    for(unsigned i=0;i<G_N_ELEMENTS(categories);i++) {
-        const Category *c=&categories[i];
-        Widget *row=H(8);
-        PACK(row,image(c->icon,c->fallback,17),FALSE,0);
-        PACK(row,label(c->title),TRUE,0);
-        nav[i]=button(row,NULL,G_CALLBACK(navigate),GUINT_TO_POINTER(i));
-        PACK(sidebar,nav[i],FALSE,0);
-    }
-    PACK(body,sidebar,FALSE,0);
-    content=named(V(7),"content");
-    PACK(body,content,TRUE,0);
-    PACK(box,named(label("Gentoo Heritage"),"statusbar"),FALSE,0);
-    navigate(NULL,NULL);
+static void power_draw(View *v,cairo_t *c) {
+    bevel(c,(Box){0,0,v->width,v->height},0,0xffffff,0xd3e0ef,0x8596a8,1);
+    type(c,(Box){18,14,390,28},confirm?"Save your work first":"Power options",16,TRUE,FALSE,0x15304c);
+    Box b[6];
+    grid((Box){18,60,394,186},b,2,3,9);
+    if(confirm) {
+        button(v,c,b[0],5,"Cancel");
+        button(v,c,b[1],6,names[confirm]);
+    } else for(int i=0;i<5;i++) button(v,c,b[i],i,names[i]);
 }
-// Let SXWM finish framing the window before reserving room beside the launcher.
-static gboolean position_center(gpointer data) {
-    if(windows[0]!=data) return G_SOURCE_REMOVE;
-    int width,height;
-    GdkRectangle m=area();
-    gtk_window_get_size(GTK_WINDOW(data),&width,&height);
-    if(m.width>=width+534 && m.height>=height+140)
-        gtk_window_move(GTK_WINDOW(data),m.x+m.width-width-52,m.y+(m.height-height)/2-10);
+static gboolean position(gpointer data) {
+    Box m=area();
+    if(settings.id && m.w>=settings.width+534)
+        XMoveWindow(display,settings.id,m.x+m.w-settings.width-52,m.y+(m.h-settings.height)/2-10);
     return G_SOURCE_REMOVE;
 }
-void show_settings(gboolean power) {
-    static const char *actions[][3]={
-        {"Lock","system-lock-screen","i3lock -c 101010"},{"Suspend","system-suspend","!Suspend"},
-        {"Restart","system-reboot","!Reboot"},{"Shut down","system-shutdown","!PowerOff"},
-        {"Log out","system-log-out","!Logout"}};
-    if(windows[power]) { gtk_window_present(GTK_WINDOW(windows[power])); return; }
-    Widget *w=windows[power]=gtk_window_new(GTK_WINDOW_TOPLEVEL);
-    ON(w,"destroy",gtk_widget_destroyed,&windows[power]);
-    gtk_window_set_title(GTK_WINDOW(w),power?"Gentoo Heritage — Power":"Gentoo System Settings");
-    if(!power) {
-        settings(w);
-        gtk_widget_show_all(w);
-        g_timeout_add_full(G_PRIORITY_DEFAULT,100,position_center,g_object_ref(w),g_object_unref);
-        return;
+void show_settings(gboolean is_power) {
+    Box m=area();
+    if(is_power) {
+        confirm=0;
+        power.draw=power_draw; power.click=power_click;
+        show(&power,"Gentoo Heritage — Power",NULL,(Box){m.x+(m.w-430)/2,m.y+(m.h-270)/2,430,270});
+        redraw(&power);
+    } else {
+        int w=MIN(m.w-36,724),h=MIN(m.h-128,548);
+        if(!settings.id) page=0;
+        settings.draw=centre; settings.click=navigate;
+        show(&settings,"Gentoo System Settings",NULL,(Box){m.x+(m.w-w)/2,m.y+(m.h-h)/2,w,h});
+        g_timeout_add(120,position,NULL);
     }
-    gtk_container_set_border_width(GTK_CONTAINER(w),14);
-    gtk_window_set_default_size(GTK_WINDOW(w),430,270);
-    Widget *box=V(9),*title=label(""),*grid=gtk_grid_new();
-    ADD(w,box);
-    gtk_label_set_markup(GTK_LABEL(title),"<b>Power options</b>");
-    ADD(box,title);
-    gtk_grid_set_column_spacing(GTK_GRID(grid),8);
-    gtk_grid_set_row_spacing(GTK_GRID(grid),8);
-    gtk_grid_set_column_homogeneous(GTK_GRID(grid),TRUE);
-    ADD(box,grid);
-    for(unsigned i=0;i<G_N_ELEMENTS(actions);i++) {
-        Widget *b=gtk_button_new_with_label(actions[i][0]);
-        gtk_button_set_image(GTK_BUTTON(b),gtk_image_new_from_icon_name(actions[i][1],GTK_ICON_SIZE_LARGE_TOOLBAR));
-        gtk_button_set_always_show_image(GTK_BUTTON(b),TRUE);
-        gtk_widget_set_size_request(b,183,46);
-        ON(b,"clicked",choose,(gpointer)actions[i][2]);
-        gtk_grid_attach(GTK_GRID(grid),b,i%2,i/2,1,1);
-    }
-    gtk_widget_show_all(w);
 }

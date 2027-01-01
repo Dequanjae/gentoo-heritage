@@ -11,7 +11,10 @@ typedef struct {
 static GDBusConnection *bus;
 static GList *items; // newest first
 static guint serial,timer,visible;
-static Widget *popup;
+static View popup;
+int unread,npins;
+guint pin_ids[3];
+static gboolean toast,helping;
 
 static Notice *lookup(guint id) {
     for(GList *p=items;p;p=p->next) {
@@ -23,29 +26,23 @@ static Notice *lookup(guint id) {
 static void hide(void) {
     if(timer) g_source_remove(timer);
     timer=visible=0;
-    g_clear_pointer(&popup,gtk_widget_destroy);
+    drop(&popup);
 }
-static void close_popup(Widget *w,gpointer data) { hide(); }
 static gboolean expire(gpointer unused) {
     timer=0;
     hide();
     return G_SOURCE_REMOVE;
 }
 static void panel(Notice *,gboolean,gboolean);
-static void open_pin(Widget *w,gpointer data) { panel(lookup(GPOINTER_TO_UINT(data)),FALSE,FALSE); }
+void open_pin(guint id) { panel(lookup(id),FALSE,FALSE); }
 static void refresh(void) {
-    int count=0,shown=0;
-    clear_box(pins);
+    unread=npins=0;
     for(GList *p=items;p;p=p->next) {
         Notice *n=p->data;
-        if(n->unread) count++;
-        if(n->pinned && shown++<3)
-            ADD(pins,button(image("notice",n->icon,18),n->summary,G_CALLBACK(open_pin),GUINT_TO_POINTER(n->id)));
+        if(n->unread) unread++;
+        if(n->pinned && npins<3) pin_ids[npins++]=n->id;
     }
-    gtk_widget_show_all(pins);
-    g_autofree char *num=g_strdup_printf("%d",count);
-    gtk_label_set_text(GTK_LABEL(badge),num);
-    gtk_widget_set_visible(badge,count>0);
+    redraw(&dock);
 }
 static void remove_notice(Notice *n,guint reason) {
     if(!n) return;
@@ -58,10 +55,13 @@ static void remove_notice(Notice *n,guint reason) {
     g_free(n->icon);
     g_free(n);
 }
-static void action(Widget *w,gpointer data) {
+static void action(View *v,int id) {
+    if(id==0) {larry("Show");return;}
+    if(id==4) {larry("Help");return;}
+    if(id==5) {hide();return;}
     Notice *n=lookup(visible);
     if(!n) return;
-    switch(GPOINTER_TO_INT(data)) {
+    switch(id) {
     case 1: n->pinned=!n->pinned; break;
     case 2: remove_notice(n,2); n=NULL; break;
     case 3: {
@@ -72,61 +72,51 @@ static void action(Widget *w,gpointer data) {
     }
     panel(n,FALSE,FALSE);
 }
-static void line(Widget *box,const char *text,int limit) {
-    g_autofree char *shortened=g_utf8_substring(text,0,MIN(limit,g_utf8_strlen(text,-1)));
-    Widget *l=label(shortened);
-    gtk_label_set_line_wrap(GTK_LABEL(l),TRUE);
-    gtk_label_set_line_wrap_mode(GTK_LABEL(l),PANGO_WRAP_WORD_CHAR);
-    gtk_label_set_max_width_chars(GTK_LABEL(l),32);
-    ADD(box,l);
+static void draw_panel(View *v,cairo_t *c) {
+    Notice *n=lookup(visible);
+    Box body={0,0,v->width,v->height};
+    if(toast && n) {
+        bevel(c,body,4,0x54595e,0x080a0c,0xffffff,.9);
+        Box cells[2];
+        grid((Box){47,6,v->width-56,52},cells,1,2,0);
+        icon(c,(Box){6,0,38,v->height},!strcmp(n->icon,"network-wired")?"monitor":
+            !strcmp(n->icon,"network-wireless")?"signal":NULL,n->icon,NULL,26);
+        type(c,cells[0],n->summary,12,TRUE,FALSE,0xffffff);
+        lines(c,cells[1],n->body,10,0xffffff);
+        add_hit(v,body,0);
+        return;
+    }
+    icon(c,(Box){0,0,78,v->height},"larry","dialog-information",NULL,72);
+    bevel(c,offset(body,78),9,0xffffff,0xe5eaf1,0x536272,1);
+    type(c,(Box){90,6,v->width-100,24},helping?"Ask Larry":n?n->summary:"No notifications",13,TRUE,FALSE,0x171e27);
+    lines(c,(Box){90,32,v->width-100,80},helping?
+        "Super + E opens XFE. Super + Enter starts st. Right-click the panel for settings and power.":n?n->body:"",12,0x263342);
+    Box bar[3];
+    if(n && !helping) {
+        grid((Box){88,117,v->width-99,25},bar,3,1,4);
+        button(v,c,bar[0],1,n->pinned?"Unpin":"Pin");
+        button(v,c,bar[1],2,"Dismiss");
+        button(v,c,bar[2],3,"Next");
+    }
+    grid((Box){88,v->height-33,v->width-99,25},bar,2,1,4);
+    button(v,c,bar[0],4,"Ask Larry");
+    button(v,c,bar[1],5,"Close");
 }
 static void panel(Notice *n,gboolean automatic,gboolean help) {
     hide();
-    popup=glass("popup",GTK_WINDOW_POPUP);
-    Widget *row=H(4),*box=named(V(5),"bubble");
-    ADD(popup,row);
-    if(automatic) named(box,"toast");
-    if(!automatic) PACK(row,image("larry","dialog-information",72),FALSE,0);
-    ADD(row,box);
-    if(!n && items) n=items->data;
-    if(help) {
-        line(box,"Ask Larry",65);
-        line(box,"Super + E opens XFE. Super + Enter starts st. Right-click the panel for settings and power.",185);
-    } else if(n) {
+    if(!n && items && !help) n=items->data;
+    toast=automatic; helping=help;
+    if(n) {
         visible=n->id;
         if(!automatic) n->unread=FALSE;
-        if(automatic) {
-            Widget *toast=H(9),*text=V(3);
-            const char *icon=!strcmp(n->icon,"network-wired")?"monitor":
-                !strcmp(n->icon,"network-wireless")?"signal":NULL;
-            PACK(toast,image(icon,n->icon,26),FALSE,0);
-            line(text,n->summary,48);
-            line(text,n->body,95);
-            PACK(toast,text,TRUE,0);
-            ADD(box,button(toast,"Open notifications",G_CALLBACK(perform),"@Show"));
-        } else {
-            line(box,n->summary,65);
-            line(box,n->body,185);
-            Widget *bar=H(4);
-            const char *actions[]={n->pinned?"Unpin":"Pin","Dismiss","Next"};
-            for(int i=0;i<3;i++) ADD(bar,button(label(actions[i]),NULL,G_CALLBACK(action),GINT_TO_POINTER(i+1)));
-            ADD(box,bar);
-        }
         if(automatic && n->timeout)
             timer=g_timeout_add(n->timeout<0?5500:MAX(n->timeout,1000),expire,NULL);
-    } else line(box,"No notifications",65);
-    if(!automatic) {
-        Widget *bar=H(4);
-        ADD(bar,button(label("Ask Larry"),NULL,G_CALLBACK(perform),"@Help"));
-        ADD(bar,button(label("Close"),NULL,G_CALLBACK(close_popup),NULL));
-        ADD(box,bar);
     }
     refresh();
-    gtk_widget_show_all(popup);
-    int width,height;
-    gtk_window_get_size(GTK_WINDOW(popup),&width,&height);
-    GdkRectangle m=area();
-    gtk_window_move(GTK_WINDOW(popup),m.x+m.width-width-12,m.y+m.height-height-68);
+    Box m=area();
+    int w=automatic?244:360,h=automatic?66:n?182:148;
+    popup=(View){.draw=draw_panel,.click=action,.close=hide};
+    show(&popup,"Larry","_NET_WM_WINDOW_TYPE_NOTIFICATION",(Box){m.x+m.w-w-12,m.y+m.h-h-68,w,h});
 }
 void larry(const char *mode) {
     if(!strcmp(mode,"Show"))

@@ -20,8 +20,7 @@ static void on_error(Clay_ErrorData e) {
 #define ROW(id,h) CLAY({PART(id),.layout={.sizing={FILL,FIX(h)}}}) {}
 #define CELL(id,w) CLAY({PART(id),.layout={.sizing={FIX(w),FILL}}}) {}
 
-bool launcher_layout(Layout *out,int width,int height) {
-    if(width<380 || height<420) return false;
+static bool begin(int width,int height) {
     Clay_Dimensions size={(float)width,(float)height};
     failed=false;
     if(!Clay_GetCurrentContext()) {
@@ -34,6 +33,11 @@ bool launcher_layout(Layout *out,int width,int height) {
         Clay_Initialize(arena,size,(Clay_ErrorHandler){.errorHandlerFunction=on_error});
     }
     Clay_SetLayoutDimensions(size);
+    return !failed;
+}
+
+bool launcher_layout(Layout *out,int width,int height) {
+    if(width<380 || height<420 || !begin(width,height)) return false;
     *out=(Layout){.width=width,.height=height,.rows=height>=475?9:height>=446?8:7};
     Clay_BeginLayout();
     CLAY({.layout={.sizing={FILL,FILL},.padding={.top=35}}}) {
@@ -98,4 +102,33 @@ int launcher_hit(const Layout *layout,int x,int y) {
         if(x>=b.x && x<b.x+b.w && y>=b.y && y<b.y+b.h) return i;
     }
     return -1;
+}
+
+// Shared Clay grid for the panel, desktop shortcuts, dialogs and action groups.
+// Copy coordinates immediately, before another surface reuses the arena.
+void grid(Box b,Box *cells,int cols,int rows,int gap) {
+    if(cols<1 || rows<1 || cols*rows>100 || b.w<=0 || b.h<=0 || !begin(b.w,b.h)) abort();
+    Clay_BeginLayout();
+    CLAY({.layout={.layoutDirection=CLAY_TOP_TO_BOTTOM,.sizing={FILL,FILL},.childGap=gap}}) {
+        for(int r=0;r<rows;r++) {
+            CLAY({.layout={.sizing={FILL,FILL},.childGap=gap}}) {
+                for(int j=0;j<cols;j++) {
+                    CLAY({PART(r*cols+j),.layout={.sizing={FILL,FILL}}}) {}
+                }
+            }
+        }
+    }
+    Clay_RenderCommandArray cmds=Clay_EndLayout();
+    int n=0;
+    for(int i=0;i<cmds.length;i++) {
+        Clay_RenderCommand *cmd=Clay_RenderCommandArray_Get(&cmds,i);
+        if(cmd->commandType!=CLAY_RENDER_COMMAND_TYPE_CUSTOM) continue;
+        unsigned id=(uintptr_t)cmd->renderData.custom.customData-1;
+        if(id>=(unsigned)(cols*rows)) abort();
+        Clay_BoundingBox a=cmd->boundingBox;
+        int x=lroundf(a.x),y=lroundf(a.y);
+        cells[id]=(Box){b.x+x,b.y+y,lroundf(a.x+a.width)-x,lroundf(a.y+a.height)-y};
+        n++;
+    }
+    if(failed || n!=cols*rows) abort();
 }

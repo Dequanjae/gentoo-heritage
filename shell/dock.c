@@ -1,23 +1,24 @@
 #include "heritage.h"
 #include <math.h>
-#include <gdk/gdkx.h>
-#include <X11/Xatom.h>
-
-Widget *dock,*badge,*pins;
-static Widget *tasks,*clock_text,*battery,*network,*desktop;
-static char *previous;
-
+View dock;
+static View desktop,context;
+static char *previous,*taskkey[64],*taskid[64],*paths[6];
+static int ntasks;
+static char battery[20];
+static const char *network;
+static const char *titles[]={"Home","File System","Trash","Documents","Downloads","Pictures"};
 static void circle(cairo_t *c,double x,double radius) {
     cairo_arc(c,x,30,radius,0,2*G_PI);
     cairo_fill(c);
 }
-static gboolean draw(Widget *w,cairo_t *c,gpointer data) {
-    GdkPixbuf *pic=data;
-    gboolean orb=gtk_widget_get_allocated_width(w)>50;
-    double mid=gtk_widget_get_allocated_width(w)/2.0;
+static void art(cairo_t *c,Box b,const char *key,const char *fallback,gboolean orb) {
+    cairo_save(c);
+    cairo_translate(c,b.x,b.y);
+    g_autoptr(GdkPixbuf) pic=pix(key,fallback,orb?38:33);
+    double mid=b.w/2.;
     int height=gdk_pixbuf_get_height(pic);
     if(orb) {
-        cairo_translate(c,0,gtk_widget_get_allocated_height(w)/2.0-30);
+        cairo_translate(c,0,b.h/2.0-30);
         cairo_set_source_rgba(c,0,0,0,.56);
         circle(c,mid,29);
         cairo_set_source_rgba(c,.95,.9,1,.94);
@@ -31,12 +32,12 @@ static gboolean draw(Widget *w,cairo_t *c,gpointer data) {
         cairo_pattern_destroy(shine);
     }
     double x=round(mid-gdk_pixbuf_get_width(pic)/2.0), y=orb ? round((60-height)/2.0) : 4;
-    gdk_cairo_set_source_pixbuf(c,pic,x+1,y+2);
+    source_pixbuf(c,pic,x+1,y+2);
     cairo_pattern_t *mask=cairo_pattern_reference(cairo_get_source(c));
     cairo_set_source_rgba(c,0,0,0,.78);
     cairo_mask(c,mask);
     cairo_pattern_destroy(mask);
-    gdk_cairo_set_source_pixbuf(c,pic,x,y);
+    source_pixbuf(c,pic,x,y);
     cairo_paint(c);
     if(orb) {
         cairo_translate(c,mid,16);
@@ -47,92 +48,15 @@ static gboolean draw(Widget *w,cairo_t *c,gpointer data) {
     } else {
         cairo_translate(c,0,2*(y+height)+2);
         cairo_scale(c,1,-1);
-        gdk_cairo_set_source_pixbuf(c,pic,x,y);
+        source_pixbuf(c,pic,x,y);
         cairo_pattern_t *fade=cairo_pattern_create_linear(0,y+height,0,y+height-8);
         cairo_pattern_add_color_stop_rgba(fade,0,1,1,1,.42);
         cairo_pattern_add_color_stop_rgba(fade,1,1,1,1,0);
         cairo_mask(c,fade);
         cairo_pattern_destroy(fade);
     }
-    return TRUE;
+    cairo_restore(c);
 }
-static Widget *art(const char *key,const char *fallback,gboolean orb) {
-    Widget *w=gtk_drawing_area_new();
-    gtk_widget_set_size_request(w,orb?61:37,orb?60:46);
-    GdkPixbuf *p=pix(key,fallback,orb?38:33);
-    g_object_set_data_full(G_OBJECT(w),"art",p,g_object_unref);
-    ON(w,"draw",draw,p);
-    return w;
-}
-static void close_context(Widget *w,gpointer data) { gtk_widget_destroy(w); }
-static gboolean context(Widget *w,GdkEventButton *event,gpointer data) {
-    if(event->button!=3) return FALSE;
-    const char *items[][2]={{"Open XFE","xfe"},{"Terminal","heritage-terminal"},
-        {"Ask Larry","@Help"},{"System Settings","@settings"},{"Power","@power"}};
-    Widget *menu=gtk_menu_new();
-    for(unsigned i=0;i<G_N_ELEMENTS(items);i++) {
-        Widget *item=gtk_menu_item_new_with_label(items[i][0]);
-        ON(item,"activate",perform,(gpointer)items[i][1]);
-        gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
-    }
-    ON(menu,"selection-done",close_context,NULL);
-    gtk_widget_show_all(menu);
-    gtk_menu_popup_at_pointer(GTK_MENU(menu),(GdkEvent *)event);
-    return TRUE;
-}
-static gboolean activate(Widget *w,GdkEventButton *e,gpointer path) {
-    if(e->button!=1) return context(w,e,NULL);
-    g_autoptr(GList) children=gtk_container_get_children(GTK_CONTAINER(gtk_widget_get_parent(w)));
-    for(GList *i=children;i;i=i->next) gtk_toggle_button_set_active(i->data,i->data==w);
-    if(e->type==GDK_2BUTTON_PRESS) {
-        if(!strcmp(path,"trash:///")) run("xdg-open",path);
-        else run("xfe",path);
-    }
-    return TRUE;
-}
-static void shortcuts(GdkScreen *s,gpointer data) {
-    if(desktop) gtk_widget_destroy(desktop);
-    desktop=NULL;
-    GdkScreen *screen=gdk_screen_get_default();
-    if(!gdk_screen_is_composited(screen) || !gdk_screen_get_rgba_visual(screen)) return;
-    desktop=named(gtk_window_new(GTK_WINDOW_POPUP),"desktop-icons");
-    gtk_window_set_type_hint(GTK_WINDOW(desktop),GDK_WINDOW_TYPE_HINT_DESKTOP);
-    gtk_widget_set_visual(desktop,gdk_screen_get_rgba_visual(screen));
-    gtk_window_set_accept_focus(GTK_WINDOW(desktop),FALSE);
-    gtk_window_set_keep_below(GTK_WINDOW(desktop),TRUE);
-    Widget *column=V(19);
-    ADD(desktop,column);
-    const char *titles[]={"Home","File System","Trash","Documents","Downloads","Pictures"};
-    for(int i=0;i<6;i++) {
-        g_autofree char *path=i==0 ? g_strdup(HOME) : i==1 ? g_strdup("/") : i==2 ? g_strdup("trash:///") : g_build_filename(HOME,titles[i],NULL);
-        if(i!=2 && !g_file_test(path,G_FILE_TEST_IS_DIR)) continue;
-        Widget *b=gtk_toggle_button_new(),*inner=V(2);
-        ADD(inner,image(i==0?"home":i==1?"root":i==2?"trash":titles[i],i?"folder":"user-home",36));
-        ADD(inner,gtk_label_new(titles[i]));
-        ADD(b,inner);
-        ON(b,"button-press-event",activate,path);
-        g_object_set_data_full(G_OBJECT(b),"path",g_steal_pointer(&path),g_free);
-        ADD(column,b);
-    }
-    GdkRectangle m=area();
-    gtk_window_move(GTK_WINDOW(desktop),m.x+12,m.y+18);
-    gtk_widget_show_all(desktop);
-    gdk_window_lower(gtk_widget_get_window(desktop));
-}
-static void place(GdkScreen *s,gpointer data) {
-    GdkRectangle m=area();
-    gtk_widget_set_size_request(dock,m.width,62);
-    gtk_window_move(GTK_WINDOW(dock),m.x,m.y+m.height-62);
-    gtk_widget_realize(dock);
-    Display *d=GDK_DISPLAY_XDISPLAY(gdk_display_get_default());
-    Window id=GDK_WINDOW_XID(gtk_widget_get_window(dock));
-    long values[]={0,0,0,gdk_screen_get_height(gdk_screen_get_default())-m.y-m.height+52,0,0,0,0,0,0,m.x,m.x+m.width-1};
-    XChangeProperty(d,id,XInternAtom(d,"_NET_WM_STRUT_PARTIAL",False),XA_CARDINAL,32,PropModeReplace,(unsigned char *)values,12);
-    XChangeProperty(d,id,XInternAtom(d,"_NET_WM_STRUT",False),XA_CARDINAL,32,PropModeReplace,(unsigned char *)values,4);
-    g_clear_pointer(&previous,g_free);
-    shortcuts(NULL,NULL);
-}
-static void focus_task(Widget *w,gpointer id) { run("wmctrl -ia",id); }
 static gboolean polling;
 static void task_result(GObject *source,GAsyncResult *result,gpointer data) {
     g_autofree char *text=NULL;
@@ -141,8 +65,9 @@ static void task_result(GObject *source,GAsyncResult *result,gpointer data) {
        !text || !g_strcmp0(text,previous)) return;
     g_free(previous);
     previous=g_strdup(text);
-    clear_box(tasks);
-    int slots=(area().width-650)/43;
+    for(int i=0;i<ntasks;i++) {g_free(taskkey[i]); g_free(taskid[i]);}
+    ntasks=0;
+    int slots=MIN(64,(dock.width-650)/43);
     g_auto(GStrv) lines=g_strsplit(text,"\n",-1);
     for(int i=0;lines[i] && slots>0;i++) {
         g_auto(GStrv) fields=g_strsplit_set(lines[i]," \t",-1);
@@ -153,21 +78,16 @@ static void task_result(GObject *source,GAsyncResult *result,gpointer data) {
            !g_ascii_strcasecmp(parts[2],"heritage.heritage")) continue;
         const char *dot=strrchr(parts[2],'.');
         g_autofree char *key=g_ascii_strdown(dot?dot+1:parts[2],-1);
-        g_autofree char *title=g_strjoinv(" ",fields+j);
         char *id=g_strdup(parts[0]);
         if(!g_ascii_strcasecmp(key,"heritage-shell")) { g_free(key); key=g_strdup("gear"); }
         if(!strcmp(key,"st-256color") || !strcmp(key,"stterm")) { g_free(key); key=g_strdup("st"); }
-        Widget *b=button(image(key,key,24),title,G_CALLBACK(focus_task),id);
-        g_object_set_data_full(G_OBJECT(b),"id",id,g_free);
-        ADD(tasks,b);
+        taskkey[ntasks]=g_steal_pointer(&key);
+        taskid[ntasks++]=id;
         slots--;
     }
-    gtk_widget_show_all(tasks);
+    redraw(&dock);
 }
 static gboolean tick(gpointer data) {
-    g_autoptr(GDateTime) now=g_date_time_new_now_local();
-    g_autofree char *stamp=g_date_time_format(now,"<b>%I:%M %p</b>\n<small>%a, %b %d</small>");
-    gtk_label_set_markup(GTK_LABEL(clock_text),stamp);
     const char *icon="network-offline";
     GDir *dir=g_dir_open("/sys/class/net",0,NULL);
     const char *name;
@@ -179,16 +99,15 @@ static gboolean tick(gpointer data) {
         icon="network-wired";
     }
     if(dir) g_dir_close(dir);
-    g_autoptr(GdkPixbuf) net=pix(!strcmp(icon,"network-wired")?"monitor":!strcmp(icon,"network-wireless")?"signal":NULL,icon,22);
-    gtk_image_set_from_pixbuf(GTK_IMAGE(network),net);
+    network=icon;
     dir=g_dir_open("/sys/class/power_supply",0,NULL);
-    gtk_label_set_text(GTK_LABEL(battery),"");
+    battery[0]=0;
     while(dir && (name=g_dir_read_name(dir))) {
         if(!g_str_has_prefix(name,"BAT")) continue;
         g_autofree char *file=g_build_filename("/sys/class/power_supply",name,"capacity",NULL),*value=NULL;
         if(!g_file_get_contents(file,&value,NULL,NULL)) continue;
         g_autofree char *percent=g_strconcat(g_strstrip(value),"%",NULL);
-        gtk_label_set_text(GTK_LABEL(battery),percent);
+        g_strlcpy(battery,percent,sizeof battery);
         break;
     }
     if(dir) g_dir_close(dir);
@@ -199,64 +118,136 @@ static gboolean tick(gpointer data) {
             g_subprocess_communicate_utf8_async(p,NULL,NULL,task_result,NULL);
         }
     }
+    Box m=area();
+    if(m.w!=dock.width || m.h!=dock.selected) {
+        drop(&dock); drop(&desktop);
+        g_clear_pointer(&previous,g_free);
+        start_dock();
+        return G_SOURCE_REMOVE;
+    }
+    redraw(&dock);
     return G_SOURCE_CONTINUE;
 }
-static void stop(Widget *w,gpointer data) { gtk_main_quit(); }
-static void clip_dock(Widget *w,GtkAllocation *a,gpointer orb) {
-    int x,y;
-    if(!gtk_widget_get_realized(w) || !gtk_widget_translate_coordinates(orb,w,0,0,&x,&y)) return;
-    cairo_region_t *shape=cairo_region_create();
-    glass_region(shape,0,14,a->width,a->height-14,0);
-    glass_region(shape,x,y,gtk_widget_get_allocated_width(orb),gtk_widget_get_allocated_height(orb),30);
-    gtk_widget_shape_combine_region(w,shape);
-    cairo_region_destroy(shape);
+static const char *commands[]={"xfe","heritage-terminal","@Help","@settings","@power"};
+static void context_click(View *v,int i) { drop(v); perform(commands[i]); }
+static void context_draw(View *v,cairo_t *c) {
+    const char *labels[]={"Open XFE","Terminal","Ask Larry","System Settings","Power"};
+    Box cells[5];
+    grid((Box){5,6,168,145},cells,1,5,1);
+    bevel(c,(Box){0,0,178,157},9,0x303236,0x000000,0x939699,.94);
+    for(int i=0;i<5;i++) {
+        add_hit(v,cells[i],i);
+        if(i==v->hover) bevel(c,cells[i],2,0xffffff,0xfefefe,0xeeeeee,1);
+        type(c,offset(cells[i],10),labels[i],12,FALSE,FALSE,i==v->hover?0:0xffffff);
+    }
+}
+static void right_click(View *v,XEvent *e) {
+    if(e->type!=ButtonPress || e->xbutton.button!=3) return;
+    Box m=area();
+    context=(View){.draw=context_draw,.click=context_click};
+    show(&context,"Heritage Actions","_NET_WM_WINDOW_TYPE_POPUP_MENU",
+        (Box){MIN(m.x+m.w-180,e->xbutton.x_root),MIN(m.y+m.h-160,e->xbutton.y_root),178,157});
+    grab(&context);
+}
+static void desk_draw(View *v,cairo_t *c) {
+    Box cells[6];
+    grid((Box){0,0,88,v->height},cells,1,6,10);
+    for(int i=0,j=0;i<6;i++) if(paths[i]) {
+        Box b=cells[j++];
+        add_hit(v,b,i);
+        icon(c,(Box){0,b.y,88,38},i==0?"home":i==1?"root":i==2?"trash":titles[i],"folder",NULL,36);
+        Box t={1,b.y+38,86,18};
+        if(v->selected==i) bevel(c,t,1,0,0,0,1);
+        type(c,t,titles[i],11,TRUE,TRUE,0xffffff);
+    }
+}
+static void desk_click(View *v,int i) {
+    static gint64 last;
+    gint64 now=g_get_monotonic_time();
+    if(v->selected==i && now-last<420000) {run(i==2?"xdg-open":"xfe",paths[i]);last=0;}
+    else last=now;
+    v->selected=i;
+    redraw(v);
+}
+static void dock_click(View *v,int i) {
+    if(!i) perform("@menu");
+    else if(i<=6) perform(favorites[i-1].command);
+    else if(i==7) perform("nm-connection-editor");
+    else if(i==8) perform("pavucontrol");
+    else if(i==9) perform("@Show");
+    else if(i==10) perform("@settings");
+    else if(i>=11 && i<11+npins) open_pin(pin_ids[i-11]);
+    else if(i>=16 && i<16+ntasks) run("wmctrl -ia",taskid[i-16]);
+}
+static void dock_draw(View *v,cairo_t *c) {
+    int w=v->width;
+    cairo_pattern_t *p=cairo_pattern_create_linear(0,14,0,62);
+    stop(p,0,0xffffff,.95);stop(p,.05,0x8f9daa,.55);stop(p,.48,0x485360,.51);
+    stop(p,.51,0x070a0e,.67);stop(p,.93,0x273039,.48);stop(p,1,0xffffff,.63);
+    cairo_set_source(c,p);cairo_rectangle(c,0,14,w,48);cairo_fill(c);cairo_pattern_destroy(p);
+    Box a[6],orb={0,2,61,60};
+    add_hit(v,orb,0);
+    art(c,orb,"gentoo","start-here",TRUE);
+    int right=w-202-(*battery?42:0)-npins*26;
+    int appw=MIN(270,MAX(90,right-61));
+    grid((Box){61,15,appw,46},a,6,1,0);
+    for(int i=0;i<6;i++) {
+        add_hit(v,a[i],i+1);
+        if(v->hover==i+1) bevel(c,a[i],4,0xffffff,0x72a4cc,0xffffff,.44);
+        art(c,a[i],favorites[i].key,favorites[i].fallback,FALSE);
+    }
+    if(ntasks) {
+        Box tasks[64];
+        grid((Box){65+appw,17,ntasks*40,42},tasks,ntasks,1,1);
+        for(int i=0;i<ntasks;i++) {
+            add_hit(v,tasks[i],16+i);
+            if(v->hover==16+i) bevel(c,tasks[i],3,0xffffff,0x333333,0xffffff,.5);
+            icon(c,tasks[i],taskkey[i],taskkey[i],NULL,25);
+        }
+    }
+    for(int i=0;i<npins;i++) {
+        Box b={right+26*i,18,26,40};
+        add_hit(v,b,11+i);
+        icon(c,b,"notice","dialog-information",NULL,19);
+    }
+    Box tray[2];
+    grid((Box){right+npins*26,16,60,44},tray,2,1,0);
+    add_hit(v,tray[0],7); add_hit(v,tray[1],8);
+    icon(c,tray[0],!g_strcmp0(network,"network-wireless")?"signal":!g_strcmp0(network,"network-wired")?"monitor":"network","network-offline",NULL,22);
+    icon(c,tray[1],"speaker","audio-volume-high",NULL,22);
+    if(*battery) type(c,(Box){w-184,14,42,48},battery,11,TRUE,TRUE,0xffffff);
+    Box face={w-142,15,46,46},clock={w-96,14,96,48};
+    add_hit(v,face,9); add_hit(v,clock,10);
+    icon(c,face,"larry-face","dialog-information",NULL,36);
+    if(unread) {
+        char num[12];g_snprintf(num,sizeof num,"%d",unread);
+        Box b={w-115,16,19,17};
+        bevel(c,b,8,0xff4545,0x990000,0xffffff,1);
+        type(c,b,num,10,TRUE,TRUE,0xffffff);
+    }
+    g_autoptr(GDateTime) now=g_date_time_new_now_local();
+    g_autofree char *time=g_date_time_format(now,"%I:%M %p"),*date=g_date_time_format(now,"%a, %b %d");
+    type(c,(Box){clock.x,19,96,20},time,13,TRUE,TRUE,0xffffff);
+    type(c,(Box){clock.x,38,96,18},date,11,FALSE,TRUE,0xffffff);
 }
 void start_dock(void) {
-    dock=glass("dock",GTK_WINDOW_TOPLEVEL);
-    gtk_window_set_type_hint(GTK_WINDOW(dock),GDK_WINDOW_TYPE_HINT_DOCK);
-    gtk_window_set_accept_focus(GTK_WINDOW(dock),FALSE);
-    gtk_window_stick(GTK_WINDOW(dock));
-    Widget *overlay=gtk_overlay_new(),*slab=named(H(0),"slab");
-    ADD(dock,overlay);
-    gtk_widget_set_margin_top(slab,14);
-    ADD(overlay,slab);
-    Widget *orb=named(button(art("gentoo","start-here",TRUE),"Gentoo Heritage",G_CALLBACK(perform),"@menu"),"orb");
-    gtk_widget_set_halign(orb,GTK_ALIGN_START);
-    gtk_widget_set_valign(orb,GTK_ALIGN_END);
-    gtk_overlay_add_overlay(GTK_OVERLAY(overlay),orb);
-    PACK(slab,label(" "),FALSE,28);
+    Box m=area();
+    dock=(View){.draw=dock_draw,.click=dock_click,.event=right_click,.selected=m.h};
+    show(&dock,"Heritage Dock","_NET_WM_WINDOW_TYPE_DOCK",(Box){m.x,m.y+m.h-62,m.w,62});
+    long strut[]={0,0,0,DisplayHeight(display,DefaultScreen(display))-m.y-m.h+52,0,0,0,0,0,0,m.x,m.x+m.w-1};
+    XChangeProperty(display,dock.id,XInternAtom(display,"_NET_WM_STRUT_PARTIAL",False),XA_CARDINAL,32,PropModeReplace,(unsigned char *)strut,12);
+    XChangeProperty(display,dock.id,XInternAtom(display,"_NET_WM_STRUT",False),XA_CARDINAL,32,PropModeReplace,(unsigned char *)strut,4);
+    cairo_region_t *r=cairo_region_create();
+    glass_region(r,0,14,m.w,48,0);glass_region(r,0,2,61,60,30);
+    shape(&dock,r);cairo_region_destroy(r);
     for(int i=0;i<6;i++) {
-        const App *a=&favorites[i];
-        PACK(slab,button(art(a->key,a->fallback,FALSE),i==3?"st":a->title,G_CALLBACK(perform),(gpointer)a->command),FALSE,0);
+        g_free(paths[i]);
+        paths[i]=i<3?g_strdup(i==0?HOME:i==1?"/":"trash:///"):g_build_filename(HOME,titles[i],NULL);
+        if(i>2 && !g_file_test(paths[i],G_FILE_TEST_IS_DIR)) g_clear_pointer(&paths[i],g_free);
     }
-    tasks=H(2);
-    PACK(slab,tasks,TRUE,6);
-    pins=H(0);
-    PACK(slab,pins,FALSE,0);
-    network=gtk_image_new();
-    PACK(slab,button(network,"Network",G_CALLBACK(perform),"nm-connection-editor"),FALSE,0);
-    PACK(slab,button(image("speaker","audio-volume-high",22),"Sound",G_CALLBACK(perform),"pavucontrol"),FALSE,0);
-    battery=label("");
-    PACK(slab,battery,FALSE,2);
-    Widget *face=gtk_overlay_new();
-    ADD(face,image("larry-face","dialog-information",36));
-    badge=named(label(""),"counter");
-    gtk_widget_set_halign(badge,GTK_ALIGN_END);
-    gtk_widget_set_valign(badge,GTK_ALIGN_START);
-    gtk_overlay_add_overlay(GTK_OVERLAY(face),badge);
-    PACK(slab,button(face,"Larry notifications",G_CALLBACK(perform),"@Show"),FALSE,3);
-    clock_text=named(gtk_label_new(NULL),"clock");
-    gtk_label_set_justify(GTK_LABEL(clock_text),GTK_JUSTIFY_CENTER);
-    PACK(slab,button(clock_text,"System settings",G_CALLBACK(perform),"@settings"),FALSE,0);
-    gtk_widget_add_events(dock,GDK_BUTTON_PRESS_MASK);
-    ON(dock,"button-press-event",context,NULL);
-    ON(dock,"destroy",stop,NULL);
-    ON(gdk_screen_get_default(),"monitors-changed",place,NULL);
-    ON(gdk_screen_get_default(),"composited-changed",shortcuts,NULL);
-    g_signal_connect_after(dock,"size-allocate",G_CALLBACK(clip_dock),orb);
-    place(NULL,NULL);
-    gtk_widget_show_all(dock);
-    gtk_widget_hide(badge);
+    desktop=(View){.draw=desk_draw,.click=desk_click,.event=right_click,.selected=-1};
+    show(&desktop,"Heritage Desktop","_NET_WM_WINDOW_TYPE_DESKTOP",(Box){m.x+6,m.y+18,88,466});
+    XLowerWindow(display,desktop.id);
     tick(NULL);
     g_timeout_add_seconds(2,tick,NULL);
 }

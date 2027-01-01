@@ -11,13 +11,13 @@ def paths(xinit=False,binary=Path("build/sxwm/sxwm")):
         if src.name=="__pycache__": continue
         yield src, Path('.local/bin')/src.name
     yield Path('config/sxwmrc'), Path('.config/sxwmrc')
-    for src, dst in [('config/sxwm/heritage',BASE/'shell'), ('config/themes',Path('.themes')),
+    for src, dst in [('config/sxwm/heritage',BASE/'shell'),
                      ('config/picom',BASE/'picom'), ('config/rofi',BASE/'rofi'),
                      ('personal/icons',BASE/'icons'), ('personal/Wallpaper',BASE/'Wallpaper'),
                      ('personal/cursors',Path('.icons'))]:
         for f in sorted(Path(src).rglob('*')):
             if f.is_file() and '__pycache__' not in f.parts:
-                if dst==BASE/'shell' and f.suffix not in ('.css','.ini'): continue
+                if dst==BASE/'shell' and f.suffix!='.ini': continue
                 if f.name=='profile.ini':
                     target=Path('.config/heritage/profile.ini')
                     if not (HOME/target).exists(): yield f,target

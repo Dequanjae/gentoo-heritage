@@ -2,7 +2,6 @@
 set -euo pipefail
 export HOME=$(mktemp -d)
 export PATH="$HOME/.local/bin:$PATH"
-export GDK_BACKEND=x11 GTK_THEME=Heritage
 python3 deploy.py
 timeout 60s dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' bash -eu <<'RUN'
 export HERITAGE_PICOM=${HERITAGE_PICOM:-picom-xrender}
@@ -36,7 +35,8 @@ sleep .4
 launcher=$(xdotool search --onlyvisible --name "Heritage Launcher" | head -1)
 xdotool mousemove --window "$launcher" 100 382 click 1
 sleep .2
-xdotool type --delay 25 "needle heritage"
+xdotool type --delay 25 "needle heritagez"
+xdotool key BackSpace
 sleep .25
 xdotool mousemove --window "$launcher" 65 110 click 1
 for i in {1..30};do test ! -e "$HOME/test-launched" || break; sleep .1; done
@@ -44,7 +44,8 @@ test -e "$HOME/test-launched"
 rm "$HOME/test-launched"
 heritage-shell menu
 sleep .4
-xdotool type --delay 25 "needle heritage"
+xdotool type --delay 25 "needle heritagez"
+xdotool key BackSpace
 xdotool key Down Up Return
 for i in {1..20};do test ! -e "$HOME/test-launched" || break; sleep .1; done
 test -e "$HOME/test-launched"

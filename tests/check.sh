@@ -24,7 +24,7 @@ echo original > "$HOME/.xinitrc"
 python3 deploy.py --xinitrc
 test -x "$HOME/.local/bin/heritage-sxwm"
 test -x "$HOME/.local/bin/heritage-shell"
-test -e "$HOME/.local/share/heritage/shell/dock.css"
+test -e "$HOME/.config/heritage/profile.ini"
 test ! -e "$HOME/.local/share/heritage/shell/dock.py"
 cmp xinitrc "$HOME/.xinitrc"
 python3 deploy.py --restore "$HOME"/.local/state/heritage/backups/*

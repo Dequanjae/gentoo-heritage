@@ -1,5 +1,4 @@
-// Clay owns geometry. Cairo and Pango paint the launcher; GTK hosts the X11
-// popup and native search entry so composition, selection and paste still work.
+#include <X11/Xutil.h>
 #include "heritage.h"
 #include "launcher_layout.h"
 #include <math.h>
@@ -20,38 +19,35 @@ static const Shortcut places[]={
     {"System Settings","gear","preferences-system","@settings"}
 };
 static const int order[]={0,1,3,4,2,5,7,6,8};
-static Widget *menu,*canvas,*search;
+static View menu;
+static GString *query;
+static int caret,anchor;
 static Layout ui;
-static GdkSeat *seat;
-static gboolean grabbed,all,armed;
+static gboolean all,armed;
 static char *username,*error_text,*browser_name;
 static GdkPixbuf *avatar;
-static GHashTable *icons;
 static GList *apps;
 static GPtrArray *results;
 static int selected,first,hover,focus,pressed;
-static double wheel;
+
 
 void dismiss_menu(void) {
-    if(!menu) return;
-    if(grabbed) gdk_seat_ungrab(seat);
-    grabbed=FALSE;
-    g_clear_pointer(&menu,gtk_widget_destroy);
+    if(!menu.id) return;
+    drop(&menu);
+    g_string_free(query,TRUE);
     g_clear_pointer(&username,g_free);
     g_clear_pointer(&browser_name,g_free);
     g_clear_pointer(&error_text,g_free);
     g_clear_object(&avatar);
-    g_clear_pointer(&icons,g_hash_table_unref);
     g_clear_pointer(&results,g_ptr_array_unref);
     g_list_free_full(apps,g_object_unref);
     apps=NULL;
 }
 void menu_error(const char *text) {
-    if(!menu) { message(text); return; }
+    if(!menu.id) { message(text); return; }
     g_free(error_text);
     error_text=g_strdup(text);
-    gtk_widget_set_tooltip_text(canvas,text);
-    gtk_widget_queue_draw(canvas);
+    redraw(&menu);
 }
 static void profile(void) {
     g_autoptr(GKeyFile) cfg=g_key_file_new();
@@ -71,23 +67,22 @@ static void profile(void) {
     browser_name=g_strdup(handler?g_app_info_get_display_name(handler):
         (resolve("chromium") || resolve("chromium-browser"))?"Chromium":"Browser");
 }
-static gboolean searching(void) { return *gtk_entry_get_text(GTK_ENTRY(search))!=0; }
+static gboolean searching(void) { return *query->str!=0; }
 static gboolean favorites_mode(void) { return !all && !searching(); }
 static int count(void) { return favorites_mode()?(int)G_N_ELEMENTS(order):(int)results->len; }
 static gint compare(gconstpointer a,gconstpointer b) {
     return g_utf8_collate(g_app_info_get_display_name((GAppInfo *)a),g_app_info_get_display_name((GAppInfo *)b));
 }
-static void populate(Widget *entry,gpointer data) {
-    if(!menu) return;
+static void populate(void) {
+    if(!menu.id) return;
     g_clear_pointer(&error_text,g_free);
-    gtk_widget_set_tooltip_text(canvas,NULL);
     selected=first=0;
     hover=focus=pressed=-1;
     armed=FALSE;
     g_ptr_array_set_size(results,0);
     if(!favorites_mode()) {
         if(!apps) apps=g_list_sort(g_app_info_get_all(),compare);
-        g_autofree char *term=g_utf8_casefold(gtk_entry_get_text(GTK_ENTRY(search)),-1);
+        g_autofree char *term=g_utf8_casefold(query->str,-1);
         g_auto(GStrv) words=g_strsplit_set(term," \t",-1);
         for(GList *p=apps;p;p=p->next) {
             GAppInfo *app=p->data;
@@ -100,7 +95,7 @@ static void populate(Widget *entry,gpointer data) {
             if(match) g_ptr_array_add(results,app);
         }
     }
-    gtk_widget_queue_draw(canvas);
+    redraw(&menu);
 }
 static void launch(int index) {
     if(index<0 || index>=count()) return;
@@ -118,7 +113,7 @@ static void launch(int index) {
     }
 }
 static void open_place(int i) {
-    if(places[i].command) { perform(NULL,(gpointer)places[i].command); return; }
+    if(places[i].command) { perform(places[i].command); return; }
     static const GUserDirectory dirs[]={G_USER_DIRECTORY_DOCUMENTS,G_USER_DIRECTORY_DOWNLOAD,G_USER_DIRECTORY_PICTURES};
     const char *path=i==0?HOME:i==4?"/":g_get_user_special_dir(dirs[i-1]);
     g_autofree char *fallback=g_build_filename(HOME,places[i].name,NULL);
@@ -132,12 +127,11 @@ static void activate(int part) {
     else switch(part) {
     case SWITCH:
         all=!all;
-        gtk_entry_set_text(GTK_ENTRY(search),"");
-        populate(NULL,NULL);
-        gtk_widget_grab_focus(search);
+        g_string_truncate(query,0); caret=anchor=0;
+        populate();
         break;
-    case ASK: perform(NULL,"@Help"); break;
-    case POWER: perform(NULL,"@power"); break;
+    case ASK: perform("@Help"); break;
+    case POWER: perform("@power"); break;
     case LOCK: run("i3lock -c 101010",NULL); break;
     case EXIT_SESSION:
         if(armed) run("xdotool sleep 0.2 key --clearmodifiers super+shift+e",NULL);
@@ -146,81 +140,6 @@ static void activate(int part) {
     }
 }
 
-// Skin primitives. All dimensions are in GTK logical pixels.
-static Box inset(Box b,int n) {
-    return (Box){b.x+n,b.y+n,b.w-2*n,b.h-2*n};
-}
-static void rounded(cairo_t *c,Box b,double r) {
-    double x=b.x+.5,y=b.y+.5,w=b.w-1,h=b.h-1;
-    cairo_new_sub_path(c);
-    cairo_arc(c,x+w-r,y+r,r,-G_PI_2,0);
-    cairo_arc(c,x+w-r,y+h-r,r,0,G_PI_2);
-    cairo_arc(c,x+r,y+h-r,r,G_PI_2,G_PI);
-    cairo_arc(c,x+r,y+r,r,G_PI,3*G_PI_2);
-    cairo_close_path(c);
-}
-static void color(cairo_t *c,unsigned rgb,double alpha) {
-    cairo_set_source_rgba(c,(rgb>>16)/255.,((rgb>>8)&255)/255.,(rgb&255)/255.,alpha);
-}
-static void stop(cairo_pattern_t *p,double at,unsigned rgb,double alpha) {
-    cairo_pattern_add_color_stop_rgba(p,at,(rgb>>16)/255.,((rgb>>8)&255)/255.,(rgb&255)/255.,alpha);
-}
-static void bevel(cairo_t *c,Box b,int radius,unsigned top,unsigned bottom,unsigned edge,double alpha) {
-    cairo_pattern_t *p=cairo_pattern_create_linear(0,b.y,0,b.y+b.h);
-    stop(p,0,top,alpha);
-    stop(p,1,bottom,alpha);
-    rounded(c,b,radius);
-    cairo_set_source(c,p);
-    cairo_fill_preserve(c);
-    color(c,edge,MIN(1.,alpha+.32));
-    cairo_set_line_width(c,1);
-    cairo_stroke(c);
-    cairo_pattern_destroy(p);
-}
-static void type(cairo_t *c,Box b,const char *text,int px,gboolean bold,gboolean center,unsigned rgb) {
-    if(!text || !*text) return;
-    g_autoptr(PangoLayout) layout=pango_cairo_create_layout(c);
-    PangoFontDescription *font=pango_font_description_from_string("DejaVu Sans");
-    pango_font_description_set_absolute_size(font,px*PANGO_SCALE);
-    if(bold) pango_font_description_set_weight(font,PANGO_WEIGHT_BOLD);
-    pango_layout_set_font_description(layout,font);
-    pango_font_description_free(font);
-    pango_layout_set_single_paragraph_mode(layout,TRUE);
-    pango_layout_set_ellipsize(layout,PANGO_ELLIPSIZE_END);
-    pango_layout_set_width(layout,b.w*PANGO_SCALE);
-    pango_layout_set_alignment(layout,center?PANGO_ALIGN_CENTER:PANGO_ALIGN_LEFT);
-    pango_layout_set_text(layout,text,-1);
-    int h;
-    pango_layout_get_pixel_size(layout,NULL,&h);
-    int y=b.y+(b.h-h)/2;
-    if(rgb==0xffffff) {
-        color(c,0,.95);
-        cairo_move_to(c,b.x,y+1);
-        pango_cairo_show_layout(c,layout);
-    }
-    color(c,rgb,1);
-    cairo_move_to(c,b.x,y);
-    pango_cairo_show_layout(c,layout);
-}
-static void paint_icon(cairo_t *c,Box b,GdkPixbuf *p) {
-    int x=b.x+(b.w-gdk_pixbuf_get_width(p))/2,y=b.y+(b.h-gdk_pixbuf_get_height(p))/2;
-    gdk_cairo_set_source_pixbuf(c,p,x,y);
-    cairo_paint(c);
-}
-static void icon(cairo_t *c,Box b,const char *key,const char *fallback,GIcon *gio,int size) {
-    g_autofree char *id=gio?g_strdup_printf("%d:%p",size,(void *)gio):g_strdup_printf("%d:%s",size,key?key:fallback);
-    GdkPixbuf *p=g_hash_table_lookup(icons,id);
-    if(!p) {
-        if(gio) {
-            g_autoptr(GtkIconInfo) info=gtk_icon_theme_lookup_by_gicon(gtk_icon_theme_get_default(),gio,size,GTK_ICON_LOOKUP_FORCE_SIZE);
-            if(info) p=gtk_icon_info_load_icon(info,NULL);
-        }
-        if(!p) p=pix(key,fallback,size);
-        g_hash_table_insert(icons,g_steal_pointer(&id),p);
-    }
-    paint_icon(c,b,p);
-}
-static Box offset(Box b,int x) { return (Box){b.x+x,b.y,b.w-x,b.h}; }
 static gboolean hot(int id) { return hover==id || focus==id; }
 static void backdrop(cairo_t *c) {
     Box b=ui.box[FRAME];
@@ -312,13 +231,15 @@ static void shortcuts(cairo_t *c) {
     }
     type(c,offset(ui.box[QUICK],4),"Quick settings",10,TRUE,FALSE,0xffffff);
 }
-static gboolean draw(Widget *w,cairo_t *c,gpointer data) {
+static void search_box(cairo_t *);
+static void draw(View *w,cairo_t *c) {
     cairo_save(c);
     cairo_set_operator(c,CAIRO_OPERATOR_CLEAR);
     cairo_paint(c);
     cairo_set_operator(c,CAIRO_OPERATOR_OVER);
     backdrop(c);
     applications(c);
+    search_box(c);
     shortcuts(c);
     for(int id=ASK;id<=EXIT_SESSION;id++) {
         if(id==STATUS || (id==ASK && !hot(id))) continue;
@@ -332,33 +253,32 @@ static gboolean draw(Widget *w,cairo_t *c,gpointer data) {
     type(c,ui.box[LOCK],"Lock",11,FALSE,TRUE,0xffffff);
     type(c,ui.box[EXIT_SESSION],armed?"Confirm logout":"End session",11,FALSE,TRUE,0xffffff);
     cairo_restore(c);
-    return TRUE;
 }
 static void select_index(int next) {
     if(!count()) return;
     selected=CLAMP(next,0,count()-1);
     first=CLAMP(first,MAX(0,selected-ui.rows+1),selected);
     hover=focus=-1;
-    gtk_widget_queue_draw(canvas);
+    redraw(&menu);
 }
-static gboolean key(Widget *w,GdkEventKey *e,gpointer data) {
+static gboolean key(KeySym sym,unsigned state) {
     static const int sequence[]={-1,SWITCH,PLACE_FIRST,PLACE_FIRST+1,PLACE_FIRST+2,PLACE_FIRST+3,
         PLACE_FIRST+4,PLACE_FIRST+5,PLACE_FIRST+6,PLACE_FIRST+7,PLACE_FIRST+8,PLACE_LAST,ASK,POWER,LOCK,EXIT_SESSION};
-    switch(e->keyval) {
-    case GDK_KEY_Escape: dismiss_menu(); break;
-    case GDK_KEY_Down: select_index(selected+1); break;
-    case GDK_KEY_Up: select_index(selected-1); break;
-    case GDK_KEY_Page_Up: select_index(selected-ui.rows); break;
-    case GDK_KEY_Page_Down: select_index(selected+ui.rows); break;
-    case GDK_KEY_Tab: case GDK_KEY_ISO_Left_Tab: {
+    switch(sym) {
+    case XK_Escape: dismiss_menu(); break;
+    case XK_Down: select_index(selected+1); break;
+    case XK_Up: select_index(selected-1); break;
+    case XK_Page_Up: select_index(selected-ui.rows); break;
+    case XK_Page_Down: select_index(selected+ui.rows); break;
+    case XK_Tab: case XK_ISO_Left_Tab: {
         int n=G_N_ELEMENTS(sequence),pos=0;
         for(int i=0;i<n;i++) if(sequence[i]==focus) pos=i;
-        focus=sequence[(pos+((e->state&GDK_SHIFT_MASK)?n-1:1))%n];
+        focus=sequence[(pos+((state&ShiftMask)?n-1:1))%n];
         hover=-1;
-        gtk_widget_queue_draw(canvas);
+        redraw(&menu);
         break;
     }
-    case GDK_KEY_Return: case GDK_KEY_KP_Enter:
+    case XK_Return: case XK_KP_Enter:
         if(focus<0) launch(selected);
         else activate(focus);
         break;
@@ -366,105 +286,118 @@ static gboolean key(Widget *w,GdkEventKey *e,gpointer data) {
     }
     return TRUE;
 }
-static gboolean scroll(Widget *w,GdkEventScroll *e,gpointer data) {
-    if(e->direction==GDK_SCROLL_SMOOTH) wheel+=e->delta_y;
-    else wheel+=e->direction==GDK_SCROLL_UP?-1:1;
-    int delta=(int)wheel;
-    wheel-=delta;
-    if(delta && count()>ui.rows) {
-        first=CLAMP(first+delta*3,0,count()-ui.rows);
-        selected=CLAMP(selected,first,first+ui.rows-1);
-        gtk_widget_queue_draw(canvas);
-    }
-    return TRUE;
+static int shift;
+static void search_box(cairo_t *c) {
+    Box b=ui.box[SEARCH];
+    bevel(c,b,3,0xffffff,0xffffff,0x519bd1,1);
+    type(c,(Box){b.x,b.y,24,b.h},"⌕",19,TRUE,TRUE,0x475968);
+    b=offset(b,24);
+    if(!query->len) type(c,b,"Search installed apps",11,FALSE,FALSE,0x7c848e);
+    cairo_save(c);
+    cairo_rectangle(c,b.x,b.y,b.w-4,b.h);
+    cairo_clip(c);
+    cairo_select_font_face(c,"DejaVu Sans",CAIRO_FONT_SLANT_NORMAL,CAIRO_FONT_WEIGHT_NORMAL);
+    cairo_set_font_size(c,12);
+    g_autofree char *left=g_strndup(query->str,caret),*start=g_strndup(query->str,anchor);
+    cairo_text_extents_t a,z;
+    cairo_text_extents(c,left,&a); cairo_text_extents(c,start,&z);
+    shift=MAX(0,(int)a.x_advance-b.w+10);
+    int x=b.x+1-shift;
+    color(c,0x99ccee,1);
+    cairo_rectangle(c,x+a.x_advance,b.y+5,z.x_advance-a.x_advance,b.h-10);
+    cairo_fill(c);
+    color(c,0x192637,1);
+    cairo_move_to(c,x,b.y+b.h/2+4);
+    cairo_show_text(c,query->str);
+    cairo_rectangle(c,x+a.x_advance,b.y+5,1,b.h-10);
+    cairo_fill(c);
+    cairo_restore(c);
 }
-static gboolean motion(Widget *w,GdkEventMotion *e,gpointer data) {
-    int id=launcher_hit(&ui,e->x,e->y);
-    if(id!=hover) {
-        hover=id;
-        if(id>=APP_FIRST && first+id-APP_FIRST<count()) selected=first+id-APP_FIRST;
-        gtk_widget_queue_draw(canvas);
-    }
-    return TRUE;
+static void replace(const char *s) {
+    if(!g_utf8_validate(s,-1,NULL) || strlen(s)>1024) return;
+    int pos=MIN(caret,anchor);
+    if(query->len-abs(caret-anchor)+strlen(s)>1024) return;
+    g_string_erase(query,pos,abs(caret-anchor));
+    g_string_insert(query,pos,s);
+    anchor=caret=pos+strlen(s);
+    populate();
 }
-static gboolean pointer(Widget *w,GdkEventButton *e,gpointer data) {
-    int x,y;
-    gtk_window_get_position(GTK_WINDOW(menu),&x,&y);
-    double px=e->x_root-x,py=e->y_root-y;
-    if(px<0 || py<0 || px>=ui.width || py>=ui.height) {
-        if(e->type==GDK_BUTTON_PRESS) dismiss_menu();
-        return TRUE;
-    }
-    int id=launcher_hit(&ui,px,py);
-    if(id==SEARCH || e->button!=1) return FALSE;
-    if(e->type==GDK_BUTTON_PRESS) pressed=id;
-    if(e->type==GDK_BUTTON_RELEASE) {
-        int initial=pressed;
-        pressed=-1;
-        if(initial==id && id>=0) activate(id);
-    }
-    return TRUE;
-}
-static void clip_glass(void) {
-    cairo_region_t *shape=cairo_region_create();
-    Box frame=ui.box[FRAME],photo=ui.box[PROFILE];
-    glass_region(shape,frame.x,frame.y,frame.w,frame.h,9);
-    glass_region(shape,photo.x,photo.y,photo.w,photo.h,8);
-    gtk_widget_shape_combine_region(menu,shape);
-    cairo_region_destroy(shape);
-}
-static void search_hint(Widget *entry,gpointer data) {
-    gtk_widget_set_visible(data,!searching());
-}
-void show_menu(void) {
-    if(menu) { dismiss_menu(); return; }
-    GdkRectangle m=area();
-    if(!launcher_layout(&ui,MIN(450,m.width-18),MIN(478,m.height-86))) {
-        message("Cannot fit the Heritage launcher. Check the session log and display size.");
+static void edit(XKeyEvent *e) {
+    KeySym sym=None;
+    char buf[128];
+    Status status=0;
+    int len=menu.ic?Xutf8LookupString(menu.ic,e,buf,sizeof(buf)-1,&sym,&status):
+        XLookupString(e,buf,sizeof(buf)-1,&sym,NULL);
+    if(status==XBufferOverflow || len<0 || len>=(int)sizeof(buf)) return;
+    buf[len]=0;
+    if(key(sym,e->state)) return;
+    if((e->state&ControlMask) && (sym==XK_v || sym==XK_V)) {
+        XConvertSelection(display,XInternAtom(display,"CLIPBOARD",False),XInternAtom(display,"UTF8_STRING",False),
+            XInternAtom(display,"HERITAGE_PASTE",False),menu.id,e->time);
         return;
     }
-    all=grabbed=FALSE;
-    wheel=0;
-    apps=NULL;
+    int prev=caret?g_utf8_prev_char(query->str+caret)-query->str:0;
+    int next=caret<(int)query->len?g_utf8_next_char(query->str+caret)-query->str:caret;
+    if((e->state&ControlMask) && (sym==XK_a || sym==XK_A)) { anchor=0; caret=query->len; }
+    else if(sym==XK_Delete || sym==XK_BackSpace) {
+        if(caret==anchor) anchor=sym==XK_Delete?next:prev;
+        replace("");
+    } else if(sym==XK_Left || sym==XK_Right || sym==XK_End || sym==XK_Home) {
+        caret=sym==XK_Left?prev:sym==XK_Right?next:sym==XK_Home?0:(int)query->len;
+        if(!(e->state&ShiftMask)) anchor=caret;
+    } else if(len && !(e->state&(ControlMask|Mod1Mask)) && (unsigned char)buf[0]>=32) replace(buf);
+    redraw(&menu);
+}
+static void events(View *v,XEvent *e) {
+    if(e->type==KeyPress) { edit(&e->xkey); return; }
+    if(e->type==SelectionNotify && e->xselection.property==XInternAtom(display,"HERITAGE_PASTE",False)) {
+        Atom actual; int fmt; unsigned long n,rest;
+        unsigned char *p=NULL;
+        if(XGetWindowProperty(display,v->id,e->xselection.property,0,256,True,XInternAtom(display,"UTF8_STRING",False),
+           &actual,&fmt,&n,&rest,&p)==Success && p && fmt==8 && !rest) replace(g_strdelimit((char *)p,"\r\n\t",' '));
+        if(p) XFree(p);
+    }
+    if(e->type==MotionNotify) {
+        int id=launcher_hit(&ui,e->xmotion.x,e->xmotion.y);
+        if(id!=hover) {
+            hover=id;
+            if(id>=APP_FIRST && first+id-APP_FIRST<count()) selected=first+id-APP_FIRST;
+            redraw(v);
+        }
+    }
+    if(e->type!=ButtonPress && e->type!=ButtonRelease) return;
+    int id=launcher_hit(&ui,e->xbutton.x,e->xbutton.y);
+    unsigned btn=e->xbutton.button;
+    if((btn==4 || btn==5) && e->type==ButtonPress && count()>ui.rows) {
+        first=CLAMP(first+(btn==4?-3:3),0,count()-ui.rows);
+        selected=CLAMP(selected,first,first+ui.rows-1);
+        redraw(v);
+    }
+    if(btn!=1) return;
+    if(e->type==ButtonPress) pressed=id;
+    else if(id==SEARCH) { focus=-1; anchor=0; caret=query->len; redraw(v); }
+    else if(pressed==id && id>=0) { pressed=-1; activate(id); }
+}
+void show_menu(void) {
+    if(menu.id) { dismiss_menu(); return; }
+    Box m=area();
+    if(!launcher_layout(&ui,MIN(450,m.w-18),MIN(478,m.h-86))) {
+        message("Screen too small for the launcher"); return;
+    }
+    all=armed=FALSE;
+    selected=first=caret=anchor=0;
+    pressed=hover=focus=-1;
+    query=g_string_new("");
     results=g_ptr_array_new();
-    icons=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_object_unref);
     profile();
-    menu=glass("heritage",GTK_WINDOW_POPUP);
-    gtk_window_set_title(GTK_WINDOW(menu),"Heritage Launcher");
-    gtk_widget_set_app_paintable(menu,TRUE);
-    Widget *fixed=gtk_fixed_new();
-    ADD(menu,fixed);
-    canvas=gtk_drawing_area_new();
-    gtk_widget_set_size_request(canvas,ui.width,ui.height);
-    gtk_fixed_put(GTK_FIXED(fixed),canvas,0,0);
-    Box b=ui.box[SEARCH];
-    Widget *field=named(gtk_overlay_new(),"applications");
-    search=gtk_search_entry_new();
-    gtk_entry_set_width_chars(GTK_ENTRY(search),10);
-    gtk_entry_set_input_hints(GTK_ENTRY(search),GTK_INPUT_HINT_NO_SPELLCHECK);
-    gtk_widget_set_size_request(field,b.w,b.h);
-    gtk_fixed_put(GTK_FIXED(fixed),field,b.x,b.y);
-    ADD(field,search);
-    Widget *hint=named(label("Search installed apps"),"search-hint");
-    gtk_widget_set_margin_start(hint,32);
-    gtk_overlay_add_overlay(GTK_OVERLAY(field),hint);
-    gtk_overlay_set_overlay_pass_through(GTK_OVERLAY(field),hint,TRUE);
-    ON(search,"changed",search_hint,hint);
-    ON(search,"changed",populate,NULL);
-    ON(canvas,"draw",draw,NULL);
-    gtk_widget_add_events(canvas,GDK_POINTER_MOTION_MASK|GDK_SCROLL_MASK|GDK_SMOOTH_SCROLL_MASK);
-    ON(canvas,"motion-notify-event",motion,NULL);
-    ON(canvas,"scroll-event",scroll,NULL);
-    ON(menu,"key-press-event",key,NULL);
-    gtk_widget_add_events(menu,GDK_BUTTON_PRESS_MASK|GDK_BUTTON_RELEASE_MASK);
-    ON(menu,"button-press-event",pointer,NULL);
-    ON(menu,"button-release-event",pointer,NULL);
-    populate(NULL,NULL);
-    gtk_widget_show_all(menu);
-    clip_glass();
-    gtk_widget_grab_focus(search);
-    gtk_window_move(GTK_WINDOW(menu),m.x+9,MAX(m.y+6,m.y+m.height-ui.height-80));
-    seat=gdk_display_get_default_seat(gdk_display_get_default());
-    grabbed=gdk_seat_grab(seat,gtk_widget_get_window(menu),GDK_SEAT_CAPABILITY_ALL,TRUE,NULL,NULL,NULL,NULL)==GDK_GRAB_SUCCESS;
-    if(!grabbed) gdk_window_focus(gtk_widget_get_window(menu),GDK_CURRENT_TIME);
+    menu=(View){.draw=draw,.event=events,.close=dismiss_menu};
+    show(&menu,"Heritage Launcher","_NET_WM_WINDOW_TYPE_POPUP_MENU",
+         (Box){m.x+9,m.y+m.h-ui.height-80,ui.width,ui.height});
+    cairo_region_t *r=cairo_region_create();
+    Box a=ui.box[FRAME],b=ui.box[PROFILE];
+    glass_region(r,a.x,a.y,a.w,a.h,9);
+    glass_region(r,b.x,b.y,b.w,b.h,8);
+    shape(&menu,r);
+    cairo_region_destroy(r);
+    grab(&menu);
 }

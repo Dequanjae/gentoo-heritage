@@ -14,33 +14,6 @@ const App favorites[] = {
     {"X File Package (xfp)","xfp","package-x-generic","xfp"}
 };
 
-Widget *named(Widget *w,const char *id) {
-    gtk_widget_set_name(w,id);
-    return w;
-}
-Widget *label(const char *text) {
-    Widget *w=gtk_label_new(text);
-    gtk_label_set_xalign(GTK_LABEL(w),0);
-    return w;
-}
-Widget *button(Widget *child,const char *title,GCallback cb,gpointer data) {
-    Widget *b=gtk_button_new();
-    ADD(b,child);
-    if(title) gtk_widget_set_tooltip_text(b,title);
-    if(cb) g_signal_connect(b,"clicked",cb,data);
-    return b;
-}
-static void destroy_child(Widget *child,gpointer data) { gtk_widget_destroy(child); }
-void clear_box(Widget *w) {
-    gtk_container_foreach(GTK_CONTAINER(w),destroy_child,NULL);
-}
-GdkRectangle area(void) {
-    GdkDisplay *d=gdk_display_get_default();
-    GdkMonitor *m=gdk_display_get_primary_monitor(d);
-    GdkRectangle r;
-    gdk_monitor_get_geometry(m ? m : gdk_display_get_monitor(d,0),&r);
-    return r;
-}
 // Add a rounded panel to the X11 shape, avoiding a blurred transparent rectangle.
 void glass_region(cairo_region_t *shape,int x,int y,int width,int height,int radius) {
     if(width<1 || height<1) return;
@@ -56,18 +29,6 @@ void glass_region(cairo_region_t *shape,int x,int y,int width,int height,int rad
         cairo_region_union_rectangle(shape,&span);
     }
 }
-Widget *glass(const char *name,GtkWindowType type) {
-    Widget *w=named(gtk_window_new(type),name);
-    GtkWindow *win=GTK_WINDOW(w);
-    GdkVisual *vis=gdk_screen_get_rgba_visual(gtk_widget_get_screen(w));
-    if(vis) gtk_widget_set_visual(w,vis);
-    gtk_window_set_wmclass(win,"heritage","Heritage");
-    gtk_window_set_decorated(win,FALSE);
-    gtk_window_set_keep_above(win,TRUE);
-    gtk_window_set_skip_taskbar_hint(win,TRUE);
-    gtk_window_set_resizable(win,FALSE);
-    return w;
-}
 GdkPixbuf *pix(const char *key,const char *fallback,int size) {
     GdkPixbuf *p=NULL;
     if(key && !strchr(key,'/')) {
@@ -78,24 +39,32 @@ GdkPixbuf *pix(const char *key,const char *fallback,int size) {
         g_autofree char *file=g_strdup_printf("%s/icons/%s.svg",base,key);
         p=gdk_pixbuf_new_from_file_at_scale(file,size,size,TRUE,NULL);
     }
-    const char *icons[]={fallback,"application-x-executable","image-missing"};
-    for(unsigned i=0;!p && i<G_N_ELEMENTS(icons);i++)
-        if(icons[i]) p=gtk_icon_theme_load_icon(gtk_icon_theme_get_default(),icons[i],size,GTK_ICON_LOOKUP_FORCE_SIZE,NULL);
+    if(!p && fallback && !strchr(fallback,'/')) {
+        const char *themes[]={"hicolor","Adwaita"};
+        const char *dirs[]={"apps","status","devices","actions","places","mimetypes"};
+        const char *sizes[]={"32x32","48x48","24x24","scalable"};
+        for(unsigned i=0;!p && i<G_N_ELEMENTS(themes);i++)
+        for(unsigned j=0;!p && j<G_N_ELEMENTS(sizes);j++)
+        for(unsigned k=0;!p && k<G_N_ELEMENTS(dirs);k++) {
+            g_autofree char *path=g_strdup_printf("/usr/share/icons/%s/%s/%s/%s.%s",
+                themes[i],sizes[j],dirs[k],fallback,j==3?"svg":"png");
+            if(g_file_test(path,G_FILE_TEST_IS_REGULAR))
+                p=gdk_pixbuf_new_from_file_at_scale(path,size,size,TRUE,NULL);
+        }
+    }
     if(!p) {
         p=gdk_pixbuf_new(GDK_COLORSPACE_RGB,TRUE,8,size,size);
         gdk_pixbuf_fill(p,0x8a9accff);
     }
     return p;
 }
-Widget *image(const char *key,const char *fallback,int size) {
-    g_autoptr(GdkPixbuf) p=pix(key,fallback,size);
-    return gtk_image_new_from_pixbuf(p);
-}
 void message(const char *text) {
-    if(!gdk_display_get_default()) { g_printerr("%s\n",text); return; }
-    Widget *d=gtk_message_dialog_new(NULL,0,GTK_MESSAGE_ERROR,GTK_BUTTONS_CLOSE,"%s",text);
-    g_signal_connect_swapped(d,"response",G_CALLBACK(gtk_widget_destroy),d);
-    gtk_widget_show(d);
+    g_printerr("%s\n",text);
+    g_autoptr(GDBusConnection) bus=g_bus_get_sync(G_BUS_TYPE_SESSION,NULL,NULL);
+    if(bus) g_dbus_connection_call(bus,"org.freedesktop.Notifications","/org/freedesktop/Notifications",
+        "org.freedesktop.Notifications","Notify",
+        g_variant_new("(susssasa{sv}i)","Heritage",0u,"dialog-information","Gentoo Heritage",text,NULL,NULL,6000),
+        NULL,0,1500,NULL,NULL,NULL);
 }
 static gboolean available(const char *name) {
     g_autofree char *path=g_find_program_in_path(name);
@@ -140,8 +109,7 @@ gboolean run(const char *cmd,const char *arg) {
     dismiss_menu();
     return TRUE;
 }
-void perform(Widget *w,gpointer data) {
-    const char *cmd=data;
+void perform(const char *cmd) {
     if(*cmd!='@') { run(cmd,NULL); return; }
     if(!strcmp(cmd,"@menu")) { show_menu(); return; }
     dismiss_menu();
@@ -165,21 +133,15 @@ gboolean browser(gboolean check) {
        NULL,NULL,&status,NULL) && status==0) return check || run("flatpak run org.chromium.Chromium",NULL);
     return FALSE;
 }
-static void css(const char *file,int priority) {
-    g_autofree char *path=g_build_filename(base,"shell",file,NULL);
-    g_autoptr(GtkCssProvider) provider=gtk_css_provider_new();
-    g_autoptr(GError) error=NULL;
-    if(!gtk_css_provider_load_from_path(provider,path,&error)) g_warning("%s",error->message);
-    gtk_style_context_add_provider_for_screen(gdk_screen_get_default(),GTK_STYLE_PROVIDER(provider),priority);
-}
 int main(int argc,char **argv) {
     if(argc==2 && !strcmp(argv[1],"--check")) return 0;
     if(argc>=2 && !strcmp(argv[1],"browser")) {
         gboolean check=argc==3 && !strcmp(argv[2],"--check");
         if(browser(check)) return 0;
-        if(!check && gtk_init_check(&argc,&argv)) {
-            Widget *d=gtk_message_dialog_new(NULL,0,GTK_MESSAGE_INFO,GTK_BUTTONS_CLOSE,"No browser found. Choose a default or install a browser.");
-            gtk_dialog_run(GTK_DIALOG(d));
+        if(!check) {
+            message("No browser found. Choose a default or install a browser.");
+            g_autoptr(GDBusConnection) bus=g_bus_get_sync(G_BUS_TYPE_SESSION,NULL,NULL);
+            if(bus) g_dbus_connection_flush_sync(bus,NULL,NULL);
         }
         return 1;
     }
@@ -195,16 +157,13 @@ int main(int argc,char **argv) {
         }
         return 64;
     }
-    gtk_init(&argc,&argv);
+    init_display();
     base=g_build_filename(HOME,".local/share/heritage",NULL);
     prefs=g_build_filename(HOME,".config/heritage",NULL);
     g_mkdir_with_parents(prefs,0700);
-    css("dock.css",700);
-    css("menu.css",600);
-    css("settings.css",650);
     start_dock();
     start_inbox();
     start_wallpaper();
-    gtk_main();
+    g_main_loop_run(g_main_loop_new(NULL,FALSE));
     return 0;
 }

@@ -1,32 +1,63 @@
 #pragma once
-#include <gtk/gtk.h>
+#include <gio/gio.h>
 #include <glib/gstdio.h>
+#include <gdk-pixbuf/gdk-pixbuf.h>
+#include <pango/pangocairo.h>
+#include <X11/Xlib.h>
+#include <X11/Xatom.h>
+#include <X11/keysym.h>
 #include <string.h>
+#include "launcher_layout.h"
 
-typedef GtkWidget Widget;
+typedef struct View View;
+struct View {
+    Window id;
+    XIC ic;
+    int width,height,hover,pressed,selected;
+    Box hit[128];
+    int count;
+    void (*draw)(View *,cairo_t *);
+    void (*click)(View *,int);
+    void (*event)(View *,XEvent *);
+    void (*close)(void);
+};
+extern Display *display;
+extern Window root;
+extern View dock;
+extern int unread,npins;
+extern guint pin_ids[3];
+void open_pin(guint);
+void init_display(void);
+Box area(void);
+void show(View *,const char *,const char *,Box);
+void title(View *,const char *);
+void drop(View *);
+void redraw(View *);
+void shape(View *,cairo_region_t *);
+void grab(View *);
+void add_hit(View *,Box,int);
+void button(View *,cairo_t *,Box,int,const char *);
+void grid(Box,Box *,int,int,int);
+void icon(cairo_t *,Box,const char *,const char *,GIcon *,int);
+void paint_icon(cairo_t *,Box,GdkPixbuf *);
+void source_pixbuf(cairo_t *,GdkPixbuf *,int,int);
+Box inset(Box,int);
+Box offset(Box,int);
+void color(cairo_t *,unsigned,double);
+void stop(cairo_pattern_t *,double,unsigned,double);
+void rounded(cairo_t *,Box,double);
+void bevel(cairo_t *,Box,int,unsigned,unsigned,unsigned,double);
+void type(cairo_t *,Box,const char *,int,gboolean,gboolean,unsigned);
+void lines(cairo_t *,Box,const char *,int,unsigned);
+void perform(const char *);
+#define HOME (g_get_home_dir())
 typedef struct { const char *title, *key, *fallback, *command; } App;
 extern const App favorites[9];
 extern char *base, *prefs;
-extern Widget *dock, *badge, *pins;
-#define ADD(p,c) gtk_container_add(GTK_CONTAINER(p),c)
-#define PACK(p,c,e,pad) gtk_box_pack_start(GTK_BOX(p),c,e,e,pad)
-#define ON(w,s,f,d) g_signal_connect(w,s,G_CALLBACK(f),d)
-#define V(n) gtk_box_new(GTK_ORIENTATION_VERTICAL,n)
-#define H(n) gtk_box_new(GTK_ORIENTATION_HORIZONTAL,n)
-#define HOME (g_get_home_dir())
-
-Widget *named(Widget *,const char *);
-Widget *label(const char *);
-Widget *button(Widget *,const char *,GCallback,gpointer);
-Widget *image(const char *,const char *,int);
 void glass_region(cairo_region_t *,int,int,int,int,int);
-Widget *glass(const char *,GtkWindowType);
 GdkPixbuf *pix(const char *,const char *,int);
-GdkRectangle area(void);
-void clear_box(Widget *);
 void message(const char *);
 gboolean run(const char *,const char *);
-void perform(Widget *,gpointer);
 const char *resolve(const char *);
 void start_dock(void);
 void start_inbox(void);

@@ -14,7 +14,7 @@ GROUPS = {
     'core': """dev-vcs/git virtual/pkgconfig x11-base/xorg-server x11-apps/xinit
         x11-apps/xrdb x11-apps/xsetroot x11-libs/libX11
         x11-libs/libXft x11-libs/libXrender x11-libs/libXinerama x11-libs/libXcursor
-        x11-libs/libXext x11-libs/gtk+:3[X]
+        x11-libs/libXext dev-libs/glib x11-libs/gdk-pixbuf x11-libs/pango x11-libs/cairo[X] gnome-base/librsvg
         sys-apps/dbus x11-misc/picom x11-misc/wmctrl x11-misc/xdotool
         x11-misc/rofi x11-misc/i3lock x11-misc/xfe x11-terms/st media-gfx/feh
         media-fonts/dejavu x11-themes/adwaita-icon-theme x11-misc/xdg-utils""".split(),
@@ -111,7 +111,7 @@ def inspect():
         report(f'{host} DNS {bool(dns)} HTTPS {"reachable" if net else "unconfirmed (offline/chroot?)"}')
     if 'desktop' not in str(profile): report('Check that the selected profile supports an X11 desktop.')
     flags=query('portageq','envvar','USE').split()
-    if 'X' not in flags:report('Global X flag not detected. Review effective GTK, Xorg and Qt USE flags.')
+    if 'X' not in flags:report('Global X flag not detected. Review effective Cairo, Xorg and Qt USE flags.')
     if not Path('/dev/dri').exists():report('No /dev/dri. Verify graphics devices, permissions and target mounts before startx.')
     for item in ['Xorg','startx','git','make','cc','pkg-config','dbus-run-session','loginctl','nmcli']:
         report(item+' '+(shutil.which(item) or 'missing before install'))

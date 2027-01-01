@@ -2,7 +2,7 @@
 set -eu
 : "${DISPLAY:?Start from X11 or use startx}"
 base=$HOME/.local/share/heritage
-export PATH="$HOME/.local/bin:$PATH" GTK_THEME=Heritage GDK_BACKEND=x11
+export PATH="$HOME/.local/bin:$PATH"
 export XCURSOR_SIZE=32
 if [[ -f "$HOME/.icons/Gentoo-Heritage-Grey/index.theme" ]]; then export XCURSOR_THEME=Gentoo-Heritage-Grey; fi
 if [[ -z ${DBUS_SESSION_BUS_ADDRESS:-} && ${1:-} != --bus ]]; then exec dbus-run-session -- "$0" --bus; fi
