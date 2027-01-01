@@ -23,6 +23,6 @@ echo '<svg width="4" height="2" xmlns="http://www.w3.org/2000/svg"><rect width="
 ./check
 cmp before.png red.png
 cmp 'app icon.png' blue.png
-test "$(wc -l <count)" = 2
+test "$(wc -l <count)" = 3
 test "$(find .cache/shell -name '*.webp' | wc -l)" = 2
-echo "Image scaling, alpha, cache reuse and refresh passed."
+echo "Image scaling, alpha, cache reuse, repair and refresh passed."
