@@ -46,6 +46,10 @@ class Tests(unittest.TestCase):
         self.assertFalse(i.recommendations('x11-libs/fox-1.7.2 (masked by: ~amd64 keyword)','amd64'))
         self.assertFalse(i.recommendations('x11-misc/xfe-1 (masked by: package.mask)','amd64'))
 
+    def test_narrow_license(self):
+        self.assertEqual(i.recommendations(LICENSE.replace('=www','>=www'),'amd64'),
+                         {'package.license':['=www-client/google-chrome-140.0.3 google-chrome']})
+
     def test_preserve(self):
         path=self.root/'package.use/heritage'
         path.parent.mkdir()

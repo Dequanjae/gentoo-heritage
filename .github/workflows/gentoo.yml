@@ -22,7 +22,8 @@ jobs:
         run: |
           docker build --pull -t heritage-plan - <<'DOCKER'
           FROM gentoo/portage:latest AS tree
-          FROM gentoo/stage3:amd64-openrc
+          FROM gentoo/stage3:amd64-desktop-openrc
+          ENV VIDEO_CARDS=nvidia INPUT_DEVICES=libinput
           COPY --from=tree /var/db/repos/gentoo /var/db/repos/gentoo
           RUN eselect profile set default/linux/amd64/23.0/desktop && emerge --info
           DOCKER
@@ -39,6 +40,12 @@ jobs:
             fi
             bash install.sh preflight "$1"
           ' _ "${{ matrix.mode }}"
+      - name: Return container reports to the runner
+        if: always()
+        run: |
+          if [[ -d reports ]]; then
+            sudo find reports -maxdepth 1 -type f -name "*.log" -exec chown "$(id -u):$(id -g)" {} +
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:

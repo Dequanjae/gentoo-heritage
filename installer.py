@@ -228,6 +228,10 @@ def recommendations(output,arch):
         if line.startswith('#') or not line.strip():continue
         fields=line.split()
         atom=fields[0]
+        if section=='license' and atom.startswith('>='):
+            # Limit even open-ended Portage proposals to the named version.
+            atom=atom[1:]
+            fields[0]=atom
         if section=='license' and re.fullmatch(r'=[\w+.-]+/[\w+.-]+-\d[\w.+-]*',atom) and len(fields)>1 and all(re.fullmatch(r'[\w][\w.+-]*',v) for v in fields[1:]):
             add('package.license',' '.join(fields))
         for pkg,pattern in [(XFE,r'x11-misc/xfe-\d'),(FOX,r'x11-libs/fox-1\.6(?:\.|-r|\s|:|$)')]:
@@ -251,7 +255,11 @@ def pretend(atoms,trial=None,advice=False,nodeps=False):
 def reason(output):
     lines=[s.strip() for s in output.splitlines() if s.strip()]
     key=re.compile(r'!!!|masked by|no ebuilds|failed|error:|required by|license changes|USE changes|keyword changes|conflict|REQUIRED_USE',re.I)
-    return '\n'.join(([s for s in lines if key.search(s)] or lines)[-10:]) or 'No output received'
+    matched=[s for s in lines if key.search(s) or s.startswith(('>=','='))]
+    for index,line in enumerate(lines):
+        if 'circular dependencies:' in line:
+            return '\n'.join(lines[index:index+18]+matched[-5:])
+    return '\n'.join((matched or lines)[-14:]) or 'No output received'
 
 def trial_root(base):
     dst=base/'etc/portage'
