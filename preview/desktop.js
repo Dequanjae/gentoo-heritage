@@ -1,10 +1,10 @@
 'use strict';
 const $=id=>document.getElementById(id)
 const wallpapers=['Bison0','Bison-Snow0','Bison-Snow1','Bison-Snow2','Forest1','Geese0','Goat0','goat1','goat2','ffoot crab']
-const favorites=['XFE','Chromium','GIMP','Terminal','Ark','Steam','X File Image','X File Write']
+const favorites=['Chromium','Terminal','Ark']
 const folders=['Home','File system','Documents','Downloads','Pictures','Music','Videos']
 const utilities=['Network','Sound','Display','Appearance','System Settings','Ask Larry','Power']
-const icons={'Home':'home','File system':'root',Network:'network','System Settings':'settings','Ask Larry':'larry-face',XFE:'xfe',Chromium:'chromium',GIMP:'gimp',Steam:'steam',Terminal:'/st',Ark:'/ark','X File Image':'/xfi','X File Write':'/xfw'}
+const icons={'Home':'home','File system':'root',Network:'network','System Settings':'settings','Ask Larry':'larry-face',Chromium:'chromium',Terminal:'/st',Ark:'/ark'}
 const glyph={Power:'⏻',Display:'▣',Appearance:'◈',Sound:'◖))'}
 function icon(name){
  if(glyph[name])return '<i>'+glyph[name]+'</i>'
@@ -39,7 +39,7 @@ for(const name of folders.slice(0,5)){
  b.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();openApp(name)}}
  $('shortcuts').append(b)
 }
-for(const name of favorites.slice(0,6)){
+for(const name of favorites){
  const b=btn(name)
  b.title=name
  b.setAttribute('aria-label',name)
@@ -50,7 +50,7 @@ for(const name of favorites.slice(0,6)){
 for(const name of ['Home','Documents','Downloads','Pictures','File system'])$('places').append(btn(name))
 $('places').insertAdjacentHTML('beforeend','<b>Quick settings</b>')
 for(const name of utilities)$('places').append(btn(name))
-for(const name of ['XFE','Terminal','Ask Larry','System Settings','Power'])$('context').append(btn(name))
+for(const name of ['Home','Terminal','Ask Larry','System Settings','Power'])$('context').append(btn(name))
 function populate(){
  const q=$('search').value.toLowerCase().trim()
  const results=(all||q?[...favorites,...utilities].sort():favorites).filter(x=>x.toLowerCase().includes(q))
@@ -92,7 +92,7 @@ function larry(help){
  hidePanels()
  $('bubble').hidden=false
  $('headline').textContent=help?'Ask Larry':'Larry'
- $('message').textContent=help?'Super + E opens XFE. Super + Enter starts st. Right-click the panel for settings and power.':'No notifications'
+ $('message').textContent=help?'Super + E opens Home. Super + Enter starts st. Right-click the panel for settings and power.':'No notifications'
  $('tip').textContent=help?'Notifications':'Ask Larry'
  $('tip').onclick=()=>larry(!help)
 }
@@ -110,10 +110,10 @@ function openApp(name){
  content.replaceChildren()
  $('window').hidden=false
  $('title').textContent=name
- active(folders.includes(name)?'XFE':name)
- if(folders.includes(name)||name==='XFE'){
-  const home=['Home','XFE'].includes(name)
-  $('title').textContent='Xfe — '+(home?'/home/dylan':name==='File system'?'/':'/home/dylan/'+name)
+ active(name)
+ if(folders.includes(name)){
+  const home=name==='Home'
+  $('title').textContent='Files — '+(home?'/home/dylan':name==='File system'?'/':'/home/dylan/'+name)
   content.innerHTML='<div>File　 Edit　 Bookmarks　 View　 Panel　 Help</div><hr>'
   content.append(btn('Home'),btn('File system'))
   content.insertAdjacentHTML('beforeend','<hr>')

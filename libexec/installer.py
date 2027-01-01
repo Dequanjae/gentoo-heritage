@@ -16,22 +16,18 @@ GROUPS = {
         x11-libs/libXft x11-libs/libXrender x11-libs/libXinerama x11-libs/libXcursor
         x11-libs/libXext dev-libs/glib media-libs/libwebp
         sys-apps/dbus x11-misc/picom x11-misc/wmctrl x11-misc/xdotool
-        x11-misc/rofi x11-misc/i3lock x11-misc/xfe x11-terms/st
+        x11-misc/rofi x11-misc/i3lock x11-terms/st
         media-fonts/dejavu x11-themes/adwaita-icon-theme x11-misc/xdg-utils""".split(),
-    'apps': 'kde-apps/ark media-gfx/gimp x11-misc/arandr media-sound/pavucontrol gnome-extra/nm-applet lxde-base/lxappearance'.split(),
-    'gaming': ['games-util/steam-launcher'],
+    'apps': 'kde-apps/ark x11-misc/arandr media-sound/pavucontrol gnome-extra/nm-applet lxde-base/lxappearance'.split(),
     'development': ['dev-build/cmake','app-alternatives/ninja','dev-debug/gdb'],
     'login': ['x11-misc/lightdm','x11-misc/lightdm-gtk-greeter'],
     'fetch': ['app-misc/fetch'],
     'appearance': ['lxde-base/lxappearance'],
 }
-BROWSERS = {'none':None,'firefox':'www-client/firefox-bin','chrome':'www-client/google-chrome',
-            'vivaldi':'www-client/vivaldi','flatpak':'sys-apps/flatpak'}
+BROWSERS = {'none':None,'flatpak':'sys-apps/flatpak'}
 MODES = [*GROUPS,'complete','all','browser']
 CONF = Path('/etc/portage')
 BACKUPS = Path('/var/backups/gentoo-heritage')
-FOX = 'x11-libs/fox:1.6'
-XFE = 'x11-misc/xfe'
 # Exclude boot components even if a driver requests an update.
 COMMON = ['emerge','--ignore-default-opts','--color=n','--verbose','--nospinner',
           '--changed-use','--autounmask-write=n','--autounmask-continue=n','--exclude',
@@ -77,7 +73,7 @@ def confirm(prompt):
     except EOFError:return False
 
 def selection(mode,browser):
-    names=['core','apps','gaming','development','login'] if mode in ('all','complete') else [mode]
+    names=['core','apps','development','login'] if mode in ('all','complete') else [mode]
     jobs={}
     for name in names:
         if name=='browser':continue
@@ -151,7 +147,7 @@ def inspect():
     report('Existing configuration in '+str(home)+': '+', '.join(str(p) for p in
         ('.xinitrc','.config/sxwmrc','.config/heritage','.local/share/heritage','.config/picom','.config/gtk-3.0')
         if (home/p).exists()))
-    if info!='amd64':report('Outside the amd64 target. Automatic keyword exceptions disabled.')
+    if info!='amd64':report('Outside the amd64 target.')
     return info
 
 def target(root,kind):
@@ -215,7 +211,7 @@ def commit_config(root,changes,backups):
         raise
 
 def recommendations(output,arch):
-    """Only allow listed keyword/USE changes and exact version license requests."""
+    """Only offer exact version license requests."""
     changes={}
     def add(kind,row):
         if row not in changes.setdefault(kind,[]):changes[kind].append(row)
@@ -234,14 +230,6 @@ def recommendations(output,arch):
             fields[0]=atom
         if section=='license' and re.fullmatch(r'=[\w+.-]+/[\w+.-]+-\d[\w.+-]*',atom) and len(fields)>1 and all(re.fullmatch(r'[\w][\w.+-]*',v) for v in fields[1:]):
             add('package.license',' '.join(fields))
-        for pkg,pattern in [(XFE,r'x11-misc/xfe-\d'),(FOX,r'x11-libs/fox-1\.6(?:\.|-r|\s|:|$)')]:
-            if not re.search(pattern,line):continue
-            if arch=='amd64' and (('masked by: ~amd64 keyword' in line and 'package.mask' not in line) or
-                 (section=='keyword' and '~amd64' in fields and atom.startswith(('=','~','>')))):
-                add('package.accept_keywords',pkg+' ~amd64')
-            if pkg==FOX and ((section=='use' and set(fields[1:]) & {'png','truetype'}) or
-                    re.search(r'\-(?:png|truetype)\b',line) or 'Change USE:' in line):
-                add('package.use',FOX+' png truetype')
     return changes
 
 def pretend(atoms,trial=None,advice=False,nodeps=False):
@@ -277,13 +265,10 @@ def propose(jobs,arch):
     with tempfile.TemporaryDirectory(prefix='heritage-plan-') as tmp:
         base=Path(tmp)
         dst=trial_root(base)
-        probes=[]
-        if 'core' in jobs and arch=='amd64':
-            probes=[[XFE],[FOX+'[png,truetype]']]
         for step in range(4):
             new={}
-            for atoms in probes+list(jobs.values()):
-                code,out=pretend(atoms,base,True,atoms in probes)
+            for atoms in jobs.values():
+                code,out=pretend(atoms,base,True)
                 if code or 'changes' in out.lower():
                     for kind,rows in recommendations(out,arch).items():
                         new.setdefault(kind,set()).update(rows)
@@ -316,7 +301,6 @@ def resolve(jobs,trial=None):
                 if rc:report('Direct requirement '+atom+' failed: '+reason(detail))
         if code:
             report(f'BLOCKED {name} (exit {code})\n'+reason(out))
-            if name=='games-util/steam-launcher':report('Verify Steam overlay, multilib and licenses. Gaming can be skipped.')
             if name=='app-misc/fetch':report('Check whether GURU is configured for fetch.')
             report('Review: '+shlex.join(['emerge','-pv','--autounmask-write=n',*atoms]))
         else:
@@ -340,12 +324,6 @@ def resolve(jobs,trial=None):
 def execute(jobs,options):
     arch=inspect()
     changes,ready=propose(jobs,arch)
-    if 'package.accept_keywords' in changes:
-        report('Only testing (~amd64) candidates were detected for the listed packages. '
-               'These exceptions permit future testing versions of just those atoms. '
-               'Global stable keywords remain unchanged.')
-    if 'package.use' in changes:
-        report('XFE needs FOX 1.6 with PNG and TrueType support. These flags apply to that slot only.')
     report('Proposed changes (tested against a temporary copy of /etc/portage):')
     if not changes:report('No supported automatic changes needed.')
     for kind,rows in changes.items():
@@ -409,7 +387,7 @@ def main():
         jobs.update(selection(extra,'none'))
     if args.with_core or 'core' in jobs:
         jobs={'core':GROUPS['core'],**jobs}
-    if not jobs:parser.error('Choose --browser firefox|chrome|vivaldi|flatpak for browser mode')
+    if not jobs:parser.error('Choose --browser flatpak for browser mode')
     if args.command=='plan':
         for name,atoms in jobs.items():print(*atoms)
         return 0

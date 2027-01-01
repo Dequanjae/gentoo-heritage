@@ -1,11 +1,11 @@
 #!/bin/bash
 set -u
 status=0
-for app in heritage-shell xinit startx picom xsetroot wmctrl dbus-run-session xfe st; do
+for app in heritage-shell xinit startx picom xsetroot wmctrl dbus-run-session xdg-open st; do
  if ! command -v "$app" >/dev/null; then echo "Missing $app";status=1;fi
 done
 heritage-browser --check || echo "No default or supported browser installed (optional)"
-for app in gimp ark steam fetch arandr pavucontrol nm-connection-editor i3lock;do
+for app in ark fetch arandr pavucontrol nm-connection-editor i3lock;do
  command -v "$app" >/dev/null || echo "Optional tool missing: $app"
 done
 [[ -x "$HOME/.local/bin/heritage-sxwm" ]] || { echo 'Missing patched binary';status=1; }

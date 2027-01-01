@@ -67,7 +67,7 @@ static void power_done(GObject *source,GAsyncResult *res,gpointer data) {
 }
 static void choose(const char *cmd) {
     if(!strcmp(cmd,"wallpapers")) {
-        run("xfe",g_file_test(personal,G_FILE_TEST_IS_DIR)?personal:
+        run("xdg-open",g_file_test(personal,G_FILE_TEST_IS_DIR)?personal:
             g_file_test(bundled,G_FILE_TEST_IS_DIR)?bundled:HOME);
         return;
     }

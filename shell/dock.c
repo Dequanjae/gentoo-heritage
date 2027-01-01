@@ -1,5 +1,6 @@
 #include "heritage.h"
 #include <math.h>
+enum { FAVORITE_COUNT=G_N_ELEMENTS(favorites) };
 View dock;
 static View desktop,context;
 static char *previous,*taskkey[64],*taskid[64],*paths[6];
@@ -28,7 +29,7 @@ static void task_result(GObject *source,GAsyncResult *result,gpointer data) {
     previous=g_strdup(text);
     for(int i=0;i<ntasks;i++) {g_free(taskkey[i]); g_free(taskid[i]);}
     ntasks=0;
-    int slots=MIN(64,(dock.width-650)/43);
+    int slots=MIN(64,(dock.width-380-45*FAVORITE_COUNT)/43);
     g_auto(GStrv) lines=g_strsplit(text,"\n",-1);
     for(int i=0;lines[i] && slots>0;i++) {
         g_auto(GStrv) fields=g_strsplit_set(lines[i]," \t",-1);
@@ -99,10 +100,10 @@ static gboolean tick(gpointer data) {
     minute=current;
     return G_SOURCE_CONTINUE;
 }
-static const char *commands[]={"xfe","heritage-terminal","@Help","@settings","@power"};
+static const char *commands[]={"@home","heritage-terminal","@Help","@settings","@power"};
 static void context_click(View *v,int i) { drop(v); perform(commands[i]); }
 static void context_draw(View *v,Canvas *c) {
-    const char *labels[]={"Open XFE","Terminal","Ask Larry","System Settings","Power"};
+    const char *labels[]={"Open Home","Terminal","Ask Larry","System Settings","Power"};
     Box cells[5];
     grid((Box){5,6,168,145},cells,1,5,1);
     bevel(c,(Box){0,0,178,157},9,0x303236,0x000000,0x939699,.94);
@@ -135,14 +136,14 @@ static void desk_draw(View *v,Canvas *c) {
 static void desk_click(View *v,int i) {
     static gint64 last;
     gint64 now=g_get_monotonic_time();
-    if(v->selected==i && now-last<420000) {run(i==2?"xdg-open":"xfe",paths[i]);last=0;}
+    if(v->selected==i && now-last<420000) {run("xdg-open",paths[i]);last=0;}
     else last=now;
     v->selected=i;
     redraw(v);
 }
 static void dock_click(View *v,int i) {
     if(!i) perform("@menu");
-    else if(i<=6) perform(favorites[i-1].command);
+    else if(i>0 && i<=FAVORITE_COUNT) perform(favorites[i-1].command);
     else if(i==7) perform("nm-connection-editor");
     else if(i==8) perform("pavucontrol");
     else if(i==9) perform("@Show");
@@ -156,13 +157,13 @@ static void dock_draw(View *v,Canvas *c) {
     stop(p,0,0xffffff,.95);stop(p,.05,0x8f9daa,.55);stop(p,.48,0x485360,.51);
     stop(p,.51,0x070a0e,.67);stop(p,.93,0x273039,.48);stop(p,1,0xffffff,.63);
     linear(c,(Box){0,14,w,48},0,p,0,14,0,62);
-    Box a[6],orb={0,2,61,60};
+    Box a[FAVORITE_COUNT],orb={0,2,61,60};
     add_hit(v,orb,0);
     art(c,orb,"gentoo","start-here",TRUE);
     int right=w-202-(*battery?42:0)-npins*26;
-    int appw=MIN(270,MAX(90,right-61));
-    grid((Box){61,15,appw,46},a,6,1,0);
-    for(int i=0;i<6;i++) {
+    int appw=MIN(45*FAVORITE_COUNT,MAX(45,right-61));
+    grid((Box){61,15,appw,46},a,FAVORITE_COUNT,1,0);
+    for(int i=0;i<FAVORITE_COUNT;i++) {
         add_hit(v,a[i],i+1);
         if(v->hover==i+1) bevel(c,a[i],4,0xffffff,0x72a4cc,0xffffff,.44);
         art(c,a[i],favorites[i].key,favorites[i].fallback,FALSE);

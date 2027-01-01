@@ -1,6 +1,6 @@
 # Gentoo Heritage
 
-A Black Glass desktop for **Gentoo amd64, OpenRC and X11**. Open the launcher from the purple Gentoo orb, browse files in XFE, and check notifications with Larry.
+A Black Glass desktop for **Gentoo amd64, OpenRC and X11**. Open the launcher from the purple Gentoo orb, open folders with your default file manager, and check notifications with Larry.
 
 The native C shell uses **XRender and Xft** by default. Xlib handles windows and input, Clay lays out controls, and Picom blurs the glass. Patched SXWM draws each window’s title bar and application icon.
 
@@ -42,7 +42,7 @@ Choose **3** to rebuild and deploy with existing dependencies, or **1** to updat
 | Preview packages offline or check Portage dependencies | 7 or 8 |
 | Install additional packages without rebuilding | 2 |
 | Rebuild and deploy after a Git update | 3 |
-| Set file associations or register a tested login session | 4 or 5 |
+| Set archive associations or register a tested login session | 4 or 5 |
 | Install from a Gentoo chroot as root | 6 |
 | Check installed tools or restore a desktop backup | 9 or 10 |
 | Test the project or build without deploying | 11 or 12 |
@@ -55,9 +55,9 @@ From a free TTY, test the desktop before registering a login manager.
 startx "$HOME/.local/bin/heritage-session"
 ~~~
 
-**Super+D** opens the launcher, **Super+E** opens XFE and **Super+Enter** starts st. Save your work before using **Super+Shift+E** to end the session.
+**Super+D** opens the launcher, **Super+E** opens Home in your default file manager and **Super+Enter** starts st. Save your work before using **Super+Shift+E** to end the session.
 
-The installer leaves boot settings and display manager activation alone. Configure your graphics driver separately. Steam needs a repository that provides its launcher.
+The installer leaves boot settings and display manager activation alone. Configure your graphics driver separately.
 
 ## Renderer notes
 

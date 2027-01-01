@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [core, apps, development, login, gaming, browsers, nvidia]
+        mode: [core, apps, development, login, browsers, nvidia]
     continue-on-error: ${{ matrix.mode != 'core' }}
     steps:
       - uses: actions/checkout@v4
@@ -45,11 +45,7 @@ jobs:
               exit "$status"
             fi
             if [[ $1 == browsers ]]; then
-              result=0
-              for browser in firefox chrome vivaldi flatpak; do
-                bash install.sh preflight browser --browser "$browser" || result=1
-              done
-              exit "$result"
+              exec bash install.sh preflight browser --browser flatpak
             fi
             bash install.sh preflight "$1"
           ' _ "${{ matrix.mode }}"

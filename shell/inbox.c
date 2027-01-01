@@ -90,7 +90,7 @@ static void draw_panel(View *v,Canvas *c) {
     bevel(c,offset(body,78),9,0xffffff,0xe5eaf1,0x536272,1);
     type(c,(Box){90,6,v->width-100,24},helping?"Ask Larry":n?n->summary:"No notifications",13,TRUE,FALSE,0x171e27);
     lines(c,(Box){90,32,v->width-100,80},helping?
-        "Super + E opens XFE. Super + Enter starts st. Right-click the panel for settings and power.":n?n->body:"",12,0x263342);
+        "Super + E opens Home. Super + Enter starts st. Right-click the panel for settings and power.":n?n->body:"",12,0x263342);
     Box bar[3];
     if(n && !helping) {
         grid((Box){88,117,v->width-99,25},bar,3,1,4);

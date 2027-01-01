@@ -3,15 +3,9 @@
 
 char *base, *prefs;
 const App favorites[] = {
-    {"XFE File Manager","xfe","system-file-manager","xfe"},
     {"Browser","chromium","chromium","heritage-browser"},
-    {"GIMP Image Editor","gimp","gimp","gimp"},
     {"st Terminal","st","utilities-terminal","heritage-terminal"},
     {"Ark Archive Manager","ark","ark","ark"},
-    {"Steam","steam","steam","steam"},
-    {"X File Image (xfi)","xfi","image-x-generic","xfi"},
-    {"X File Write (xfw)","xfw","accessories-text-editor","xfw"},
-    {"X File Package (xfp)","xfp","package-x-generic","xfp"}
 };
 
 // Add a rounded panel to the X11 shape, avoiding a blurred transparent rectangle.
@@ -59,7 +53,7 @@ static gboolean available(const char *name) {
 }
 const char *resolve(const char *name) {
     static const char *choices[][4]={
-        {"xfi","xfimage"}, {"xfw","xfwrite"}, {"arandr","lxrandr"},
+        {"arandr","lxrandr"},
         {"pavucontrol","pavucontrol-qt","alsamixergui"},
         {"nm-connection-editor","connman-gtk"}
     };
@@ -98,6 +92,7 @@ gboolean run(const char *cmd,const char *arg) {
 }
 void perform(const char *cmd) {
     if(*cmd!='@') { run(cmd,NULL); return; }
+    if(!strcmp(cmd,"@home")) { run("xdg-open",HOME); return; }
     if(!strcmp(cmd,"@menu")) { show_menu(); return; }
     dismiss_menu();
     if(!strcmp(cmd,"@settings") || !strcmp(cmd,"@power")) show_settings(!strcmp(cmd,"@power"));
@@ -112,8 +107,7 @@ gboolean browser(gboolean check) {
            strcmp(name,"heritage-shell") && available(exe) &&
            (check || g_app_info_launch(app,NULL,NULL,NULL))) return TRUE;
     }
-    const char *list[]={"firefox","firefox-bin","google-chrome-stable","google-chrome",
-        "vivaldi-stable","vivaldi","chromium","chromium-browser",NULL};
+    const char *list[]={"chromium","chromium-browser",NULL};
     for(int i=0;list[i];i++) if(available(list[i])) return check || run(list[i],NULL);
     int status;
     if(available("flatpak") && g_spawn_command_line_sync("flatpak info org.chromium.Chromium",

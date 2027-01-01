@@ -228,7 +228,7 @@ diff --git a/titlebar.h b/titlebar.h
 new file mode 100644
 --- /dev/null
 +++ b/titlebar.h
-@@ -0,0 +1,557 @@
+@@ -0,0 +1,554 @@
 +/* Amethyst window decorations. Included once by sxwm.c. */
 +#include <X11/extensions/shape.h>
 +#include <X11/extensions/Xrender.h>
@@ -375,10 +375,7 @@ new file mode 100644
 +        const char *id = key;
 +        if (!strcmp(key,"st-256color") || !strcmp(key,"stterm")) id="st";
 +        else if (!strcmp(key,"heritage-shell")) id="gear";
-+        else if (g_str_has_prefix(key,"gimp-")) id="gimp";
 +        else if (!strcmp(key,"chromium-browser")) id="chromium";
-+        else if (!strcmp(key,"xfwrite")) id="xfw";
-+        else if (!strcmp(key,"xfimage")) id="xfi";
 +        const char *ext[]={"webp","svg","png"};
 +        for (int j=0; j<3 && !icon; j++) {
 +            char *path=g_strdup_printf("%s/.local/share/heritage/icons/%s.%s",g_get_home_dir(),id,ext[j]);

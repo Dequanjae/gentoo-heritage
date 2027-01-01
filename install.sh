@@ -12,15 +12,15 @@ Gentoo Heritage
   bash install.sh user [--xinitrc]         Build and deploy as your desktop user
   bash install.sh build [shell|sxwm|both] Compile without deploying
   bash install.sh chroot USER [core|all]  Run inside the Gentoo target as root
-  bash install.sh associations            Set defaults for installed applications
+  bash install.sh associations            Set Ark as the default archive manager
   bash install.sh login [--theme]         Register a tested LightDM session
   bash install.sh rollback [BACKUP]       Restore a user deployment
   bash install.sh doctor                  Inspect the installed desktop
   bash install.sh check                   Run repository tests
 
-Groups    core, apps, gaming, development, login, fetch, appearance, browser, complete
-Browsers  none, firefox, chrome, vivaldi, flatpak
-Repeat --add to combine groups. Complete includes core, apps, gaming, development
+Groups    core, apps, development, login, fetch, appearance, browser, complete
+Browsers  none, flatpak (Chromium)
+Repeat --add to combine groups. Complete includes core, apps, development
 and login packages. System and preflight require root. Plan prints the list offline.
 HELP
 }
@@ -143,9 +143,6 @@ associations() (
      echo "No installed entry for $candidates, leaving defaults alone."
     }
     setdefault 'org.kde.ark.desktop ark.desktop' application/zip application/x-tar application/x-compressed-tar application/x-7z-compressed application/x-xz-compressed-tar
-    setdefault 'xfe.desktop' inode/directory
-    setdefault 'xfw.desktop xfwrite.desktop' text/plain
-    setdefault 'xfi.desktop xfimage.desktop' image/png image/jpeg
 )
 
 register_login() (
@@ -230,18 +227,17 @@ rollback() {
 # Build an argument array from a fixed menu. Portage resolves the union once.
 select_packages() {
     local mode=$1 input token browser_id
-    local -a picks=() groups=() names=(none core apps gaming development login fetch appearance complete)
-    local -a browsers=(none firefox chrome vivaldi flatpak)
+    local -a picks=() groups=() names=(none core apps unused development login fetch appearance complete)
+    local -a browsers=(none flatpak)
     cat <<'PACKAGES'
 
-  1  Core desktop        SXWM, Clay shell, X11, XFE, st and Picom
-  2  Applications        Ark, GIMP, display, audio, network and theme tools
-  3  Gaming              Steam, if available
+  1  Core desktop        SXWM, Clay shell, X11, st and Picom
+  2  Applications        Ark, display, audio, network and theme tools
   4  Development         CMake, Ninja and GDB
   5  Login packages      LightDM and greeter, no activation
   6  Fetch               Terminal system information
   7  Appearance          LXAppearance only
-  8  Complete            Groups 1 through 5
+  8  Complete            Groups 1, 2, 4 and 5
   9  Browser only        Skip package groups
   0  Cancel
 PACKAGES
@@ -257,14 +253,14 @@ PACKAGES
         case $token in
             0) exit 0 ;;
             9) [[ $mode != desktop && ${#picks[@]} == 1 ]] || fail 'Browser only is a separate package action.' ;;
-            [1-8]) groups+=("${names[token]}") ;;
+            [124-8]) groups+=("${names[token]}") ;;
             *) fail "Unknown group $token" ;;
         esac
     done
-    echo 'Browser    0 None   1 Firefox binary   2 Chrome   3 Vivaldi   4 Chromium (Flatpak)'
+    echo 'Browser    0 None   1 Chromium (Flatpak)'
     read -r -p 'Choose a browser [0] > ' browser_id || exit 0
     browser_id=${browser_id:-0}
-    [[ $browser_id =~ ^[0-4]$ ]] || fail 'Unknown browser.'
+    [[ $browser_id =~ ^[01]$ ]] || fail 'Unknown browser.'
     browser=${browsers[browser_id]}
     if (( ! ${#groups[@]} )); then
         [[ $browser != none ]] || exit 0
@@ -325,7 +321,7 @@ menu() {
     1  Install or update the desktop
     2  Install packages only, including optional extras
     3  Rebuild and deploy for this user
-    4  Set default apps for folders, text, images and archives
+    4  Set Ark as the default archive manager
     5  Register LightDM after testing the desktop
     6  Install inside a Gentoo chroot
 
@@ -344,7 +340,7 @@ MENU
         1) desktop_user; packages desktop ;;
         2) packages system ;;
         3) user_step ;;
-        4) desktop_user; if ask 'Make XFE, XFW, XFI and Ark the defaults where installed?'; then associations; fi ;;
+        4) desktop_user; if ask 'Make Ark the default archive manager if installed?'; then associations; fi ;;
         5) if ask 'Include the Heritage greeter theme?'; then as_root login --theme; else as_root login; fi ;;
         6) read -r -p 'Target desktop username > ' user || exit 0
            read -r -p '1 Core or 2 Complete [1] > ' group || exit 0

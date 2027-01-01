@@ -17,28 +17,29 @@ The desktop action always includes core. The packages-only, offline plan and pre
 
 | Number | Group | Contents |
 | --- | --- | --- |
-| 1 | core | Xorg, SXWM and Clay build dependencies, XFE, st, Picom, libwebp, D-Bus, Rofi, i3lock and X11 utilities |
-| 2 | apps | Ark, GIMP, ARandR, pavucontrol, NetworkManager applet and LXAppearance |
-| 3 | gaming | Steam if the configured repositories provide it |
+| 1 | core | Xorg, SXWM and Clay build dependencies, st, Picom, libwebp, D-Bus, Rofi, i3lock and X11 utilities |
+| 2 | apps | Ark, ARandR, pavucontrol, NetworkManager applet and LXAppearance |
 | 4 | development | CMake, Ninja and GDB |
 | 5 | login | LightDM and GTK greeter packages only |
 | 6 | fetch | Terminal information utility when available |
 | 7 | appearance | LXAppearance only |
-| 8 | complete | Groups 1 through 5 |
+| 8 | complete | Groups 1, 2, 4 and 5 |
 | 9 | browser | Browser only, outside the desktop action |
 
-Browser options are none, Firefox binary, Google Chrome, Vivaldi and Chromium through Flatpak. Chromium needs an existing user Flathub remote. The dock honors a configured HTTPS handler or looks for an installed browser. Independent programs and the optional login greeter can install GTK. The Heritage shell itself has no GTK dependency.
+Choose no browser or Chromium through Flatpak. Chromium needs an existing user Flathub remote. The dock honors a configured HTTPS handler or looks for an installed browser. Independent programs and the optional login greeter can install GTK. The Heritage shell itself has no GTK dependency.
+
+Folder shortcuts use `xdg-open`. Install a file manager separately and set it as the handler for `inode/directory`. Action 4 only changes archive associations. Updating Heritage leaves previously installed applications, MIME defaults and Portage overrides in place.
 
 ## Stages
 
 The offline plan prints direct packages. Preflight asks Portage to resolve dependencies in pretend mode and writes a log. System installation repeats those checks, requests approval for scoped configuration and licenses, and asks before emerging packages. The menu elevates system steps with sudo or doas. User setup builds and validates the shell and SXWM in a staging directory, then backs up and deploys managed files. Choose to create a startx file only if needed.
 
-For example, run individual stages for core plus applications and Firefox with the same entry point.
+For example, run individual stages for core plus applications with the same entry point.
 
 ~~~bash
-bash install.sh plan core --add apps --browser firefox
-sudo bash install.sh preflight core --add apps --browser firefox
-sudo bash install.sh system core --add apps --browser firefox
+bash install.sh plan core --add apps
+sudo bash install.sh preflight core --add apps
+sudo bash install.sh system core --add apps
 bash install.sh user
 ~~~
 
@@ -59,9 +60,8 @@ Action 10 lists desktop backups newest first. Choose a number and review the con
 
 | Symptom | What to check |
 | --- | --- |
-| XFE is masked or FOX flags are missing | Review the suggested `~amd64` exceptions for XFE and FOX 1.6 and the FOX `png truetype` flags. The global stable keyword policy stays in place. |
 | NVIDIA pulls in kernel packages | Verify the running kernel and driver separately. The installer excludes kernel and boot packages and leaves EFI, bootloader, partitions and make.conf untouched. |
 | Optional stage failed | Exit 2 can mean a partial install. Check the failed package in the log and retry that group. Exit 1 indicates a required stage failed. |
 | Desktop fails after an upgrade | Return to a TTY. Use the exact backup path printed by the installer with `bash install.sh rollback /absolute/path/to/backup`. Review later edits before confirming. |
 
-System logs live under `/var/log/gentoo-heritage/`. User logs and deployment backups live under `~/.local/state/heritage/`. User rollback restores managed files only. Approved Portage edits use dedicated `heritage` files under `/etc/portage/package.accept_keywords/`, `package.use/` and `package.license/`, with separate backups under `/var/backups/gentoo-heritage/`.
+System logs live under `/var/log/gentoo-heritage/`. User logs and deployment backups live under `~/.local/state/heritage/`. User rollback restores managed files only. Approved license changes use `/etc/portage/package.license/heritage`, with separate backups under `/var/backups/gentoo-heritage/`.

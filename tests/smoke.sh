@@ -16,6 +16,16 @@ gdbus call --session --dest org.gentoo.Heritage --object-path /org/gentoo/Herita
 notice() {
  gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method "org.freedesktop.Notifications.$@"
 }
+# Verify the WM opens the user's home via the host handler.
+cat >"$HOME/.local/bin/xdg-open" <<'SH'
+#!/bin/sh
+echo "$1" > "$HOME/opened-folder"
+SH
+chmod +x "$HOME/.local/bin/xdg-open"
+xdotool key super+e
+for i in {1..30};do test ! -s "$HOME/opened-folder" || break; sleep .1; done
+test "$(cat "$HOME/opened-folder")" = "$HOME"
+echo "Super+E folder handoff passed"
 notice GetServerInformation | grep Larry
 notice GetCapabilities | grep body
 first=$(notify-send -p 'Gentoo Heritage' 'First message')

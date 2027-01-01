@@ -18,7 +18,6 @@ static const Shortcut places[]={
     {"Appearance","gear","preferences-desktop-theme","lxappearance"},
     {"System Settings","gear","preferences-system","@settings"}
 };
-static const int order[]={0,1,3,4,2,5,7,6,8};
 static View menu;
 static GString *query;
 static int caret,anchor;
@@ -69,7 +68,7 @@ static void profile(void) {
 }
 static gboolean searching(void) { return *query->str!=0; }
 static gboolean favorites_mode(void) { return !all && !searching(); }
-static int count(void) { return favorites_mode()?(int)G_N_ELEMENTS(order):(int)results->len; }
+static int count(void) { return favorites_mode()?(int)G_N_ELEMENTS(favorites):(int)results->len; }
 static gint compare(gconstpointer a,gconstpointer b) {
     return g_utf8_collate(g_app_info_get_display_name((GAppInfo *)a),g_app_info_get_display_name((GAppInfo *)b));
 }
@@ -100,7 +99,7 @@ static void populate(void) {
 static void launch(int index) {
     if(index<0 || index>=count()) return;
     if(favorites_mode()) {
-        const char *cmd=favorites[order[index]].command;
+        const char *cmd=favorites[index].command;
         if(!resolve(cmd)) {
             g_autofree char *note=g_strdup_printf("%s is not installed",cmd);
             menu_error(note);
@@ -118,7 +117,7 @@ static void open_place(int i) {
     const char *path=i==0?HOME:i==4?"/":g_get_user_special_dir(dirs[i-1]);
     g_autofree char *fallback=g_build_filename(HOME,places[i].name,NULL);
     if(!path) path=fallback;
-    if(g_file_test(path,G_FILE_TEST_IS_DIR)) run("xfe",path);
+    if(g_file_test(path,G_FILE_TEST_IS_DIR)) run("xdg-open",path);
     else menu_error("Folder not found");
 }
 static void activate(int part) {
@@ -176,8 +175,8 @@ static void applications(Canvas *c) {
         const char *name,*key=NULL,*fallback="application-x-executable";
         GIcon *app_icon=NULL;
         if(favorites_mode()) {
-            const App *a=&favorites[order[index]];
-            name=order[index]==1?browser_name:a->title;
+            const App *a=&favorites[index];
+            name=!strcmp(a->command,"heritage-browser")?browser_name:a->title;
             key=a->key;
             fallback=a->fallback;
         } else {
