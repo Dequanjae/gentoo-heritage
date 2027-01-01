@@ -17,7 +17,7 @@ The desktop action always includes core. The packages-only, offline plan and pre
 
 | Number | Group | Contents |
 | --- | --- | --- |
-| 1 | core | Xorg, SXWM and Clay build dependencies, XFE, st, Picom, libwebp with PNG support for cwebp, D-Bus, Rofi, i3lock and X11 utilities |
+| 1 | core | Xorg, SXWM and Clay build dependencies, XFE, st, Picom, libwebp, D-Bus, Rofi, i3lock and X11 utilities |
 | 2 | apps | Ark, GIMP, ARandR, pavucontrol, NetworkManager applet and LXAppearance |
 | 3 | gaming | Steam if the configured repositories provide it |
 | 4 | development | CMake, Ninja and GDB |

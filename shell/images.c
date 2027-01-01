@@ -1,11 +1,9 @@
 #define _POSIX_C_SOURCE 200809L
 #include "images.h"
-#include <gio/gio.h>
+#include "png_import.h"
 #include <glib/gstdio.h>
-#include <unistd.h>
 #include <math.h>
 #include <webp/decode.h>
-#include <webp/encode.h>
 #define NANOSVG_IMPLEMENTATION
 #define NANOSVG_ALL_COLOR_KEYWORDS
 #include "../vendor/nanosvg/nanosvg.h"
@@ -113,29 +111,23 @@ static HeritageImage *read_cache(const char *path,int size) {
 }
 
 // Hash the actual source, including when an update preserves timestamps.
-// Encode the same snapshot into a private temporary file before publishing.
+// Validate the encoded snapshot before publishing it atomically.
 static HeritageImage *png_icon(const char *data,gsize len,int size) {
     g_autofree char *dir=g_build_filename(g_get_home_dir(),".cache","shell",NULL);
-    if(g_mkdir_with_parents(dir,0700)) return NULL;
     g_autofree char *key=g_compute_checksum_for_data(G_CHECKSUM_SHA256,(const guint8 *)data,len);
     g_autofree char *path=g_strdup_printf("%s/%s.webp",dir,key);
     HeritageImage *im=read_cache(path,size);
     if(im) return im;
-    g_autofree char *tmp=g_build_filename(dir,".convert-XXXXXX",NULL);
-    int fd=g_mkstemp(tmp);
-    if(fd<0) return NULL;
-    close(fd);
-    g_autoptr(GError) error=NULL;
-    g_autoptr(GBytes) input=g_bytes_new_static(data,len);
-    g_autoptr(GSubprocess) proc=g_subprocess_new(G_SUBPROCESS_FLAGS_STDIN_PIPE,&error,
-        "cwebp","-quiet","-lossless","-exact","-o",tmp,"--","-",NULL);
-    if(proc && g_subprocess_communicate(proc,input,NULL,NULL,NULL,&error) &&
-       g_subprocess_get_successful(proc)) {
-        im=read_cache(tmp,size);
-        if(im && g_rename(tmp,path)) g_warning("Cannot cache %s",path);
+    WebPMemoryWriter out;
+    WebPMemoryWriterInit(&out);
+    if(png_to_webp((const guint8 *)data,len,&out)) {
+        im=decode(out.mem,out.size,size);
+        if(im && (g_mkdir_with_parents(dir,0700) ||
+           !g_file_set_contents_full(path,(const char *)out.mem,out.size,
+                                    G_FILE_SET_CONTENTS_CONSISTENT,0600,NULL)))
+            g_warning("Cannot cache %s",path);
     }
-    if(error) g_warning("PNG conversion failed: %s",error->message);
-    g_unlink(tmp);
+    WebPMemoryWriterClear(&out);
     return im;
 }
 

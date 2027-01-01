@@ -66,7 +66,7 @@ build_sxwm() (
     for command in git make cc pkg-config; do
         command -v "$command" >/dev/null || { echo "Missing $command" >&2; exit 1; }
     done
-    pkg-config --exists x11 xext xft xrender xinerama xcursor gio-2.0 libwebp ||
+    pkg-config --exists x11 xext xft xrender xinerama xcursor glib-2.0 libwebp ||
         { echo "Missing libwebp or X11 development libraries; see README.md." >&2; exit 1; }
     if [ ! -e "$src" ]; then
         mkdir -p "$(dirname "$src")"
@@ -92,8 +92,10 @@ build_sxwm() (
     tmp=$(mktemp -d)
     trap 'rm -rf "$tmp"' EXIT
     # shellcheck disable=SC2046
-    "${CC:-cc}" -std=c11 -O2 -c "$here/shell/images.c" $(pkg-config --cflags gio-2.0 libwebp) -o "$tmp/images.o"
-    ar rcs "$tmp/libimages.a" "$tmp/images.o"
+    "${CC:-cc}" -std=c11 -O2 -c "$here/shell/images.c" $(pkg-config --cflags glib-2.0 libwebp) -o "$tmp/images.o"
+    # shellcheck disable=SC2046
+    "${CC:-cc}" -std=c11 -O2 -c "$here/shell/png_import.c" $(pkg-config --cflags libwebp) -o "$tmp/png_import.o"
+    ar rcs "$tmp/libimages.a" "$tmp/images.o" "$tmp/png_import.o"
     make -j"${JOBS:-2}" HERITAGE_IMAGES="$tmp/libimages.a" HERITAGE_INCLUDE="$here/shell"
     printf '\nBuilt %s/sxwm\n' "$PWD"
 )

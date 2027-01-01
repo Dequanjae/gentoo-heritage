@@ -14,7 +14,7 @@ GROUPS = {
     'core': """dev-vcs/git virtual/pkgconfig x11-base/xorg-server x11-apps/xinit
         x11-apps/xrdb x11-apps/xsetroot x11-libs/libX11
         x11-libs/libXft x11-libs/libXrender x11-libs/libXinerama x11-libs/libXcursor
-        x11-libs/libXext dev-libs/glib media-libs/libwebp[png]
+        x11-libs/libXext dev-libs/glib media-libs/libwebp
         sys-apps/dbus x11-misc/picom x11-misc/wmctrl x11-misc/xdotool
         x11-misc/rofi x11-misc/i3lock x11-misc/xfe x11-terms/st
         media-fonts/dejavu x11-themes/adwaita-icon-theme x11-misc/xdg-utils""".split(),
@@ -234,8 +234,6 @@ def recommendations(output,arch):
             fields[0]=atom
         if section=='license' and re.fullmatch(r'=[\w+.-]+/[\w+.-]+-\d[\w.+-]*',atom) and len(fields)>1 and all(re.fullmatch(r'[\w][\w.+-]*',v) for v in fields[1:]):
             add('package.license',' '.join(fields))
-        if section=='use' and re.fullmatch(r'[<>=~]*media-libs/libwebp-\d[\w.+-]*',atom) and 'png' in fields[1:]:
-            add('package.use','media-libs/libwebp png')
         for pkg,pattern in [(XFE,r'x11-misc/xfe-\d'),(FOX,r'x11-libs/fox-1\.6(?:\.|-r|\s|:|$)')]:
             if not re.search(pattern,line):continue
             if arch=='amd64' and (('masked by: ~amd64 keyword' in line and 'package.mask' not in line) or

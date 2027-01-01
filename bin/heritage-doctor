@@ -1,7 +1,7 @@
 #!/bin/bash
 set -u
 status=0
-for app in heritage-shell xinit startx picom cwebp xsetroot wmctrl dbus-run-session xfe st; do
+for app in heritage-shell xinit startx picom xsetroot wmctrl dbus-run-session xfe st; do
  if ! command -v "$app" >/dev/null; then echo "Missing $app";status=1;fi
 done
 heritage-browser --check || echo "No default or supported browser installed (optional)"

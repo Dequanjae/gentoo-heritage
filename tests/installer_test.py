@@ -37,9 +37,10 @@ class Tests(unittest.TestCase):
         swap.start()
         self.addCleanup(swap.stop)
 
-    def test_webp_png_only(self):
+    def test_native_webp(self):
         advice='The following USE changes are necessary to proceed:\n>=media-libs/libwebp-1.5.0 png jpeg\n'
-        self.assertEqual(i.recommendations(advice,'amd64'),{'package.use':['media-libs/libwebp png']})
+        self.assertIn('media-libs/libwebp',i.GROUPS['core'])
+        self.assertFalse(i.recommendations(advice,'amd64'))
         self.assertFalse(i.recommendations(advice.replace('png','-png'),'amd64'))
 
     def test_target_feedback(self):
