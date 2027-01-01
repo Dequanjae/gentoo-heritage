@@ -15,12 +15,14 @@ The shell and SXWM share libwebp and NanoSVG. Bundled artwork ships as WebP. PNG
 From a working Gentoo terminal, run as your **regular desktop user** with Git, Python 3 and sudo or doas available.
 
 ~~~bash
-git clone https://github.com/Dequanjae/gentoo-heritage.git
+git clone --branch dev/webp-icons https://github.com/Dequanjae/gentoo-heritage.git
 cd gentoo-heritage
 bash install.sh
 ~~~
 
 Choose **1** to install or update. Press Enter twice for core only with no browser, or select several groups together. For example, **2 4** adds applications and development tools. Review the package list before continuing.
+
+The dock pins Browser, st and Ark. Chromium (Flatpak) and Ark are optional. Install your preferred file manager separately and set it as the default for folders.
 
 ## Update an existing desktop
 
@@ -28,8 +30,8 @@ Save any local changes first. From the repository directory, run as your desktop
 
 ~~~bash
 git fetch origin
-git switch main
-git pull --ff-only origin main
+git switch dev/webp-icons
+git pull --ff-only origin dev/webp-icons
 bash install.sh
 ~~~
 
