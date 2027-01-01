@@ -72,7 +72,7 @@ static void action(View *v,int id) {
     }
     panel(n,FALSE,FALSE);
 }
-static void draw_panel(View *v,cairo_t *c) {
+static void draw_panel(View *v,Canvas *c) {
     Notice *n=lookup(visible);
     Box body={0,0,v->width,v->height};
     if(toast && n) {

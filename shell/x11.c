@@ -2,7 +2,7 @@
 #include <X11/Xutil.h>
 #include <X11/extensions/shape.h>
 #include <X11/extensions/Xinerama.h>
-#include <cairo-xlib.h>
+
 #include <glib-unix.h>
 #include <locale.h>
 
@@ -23,15 +23,15 @@ Box area(void) {
     if(screens) XFree(screens);
     return b;
 }
-void shape(View *v,cairo_region_t *r) {
-    int n=cairo_region_num_rectangles(r);
-    g_autofree XRectangle *a=g_new(XRectangle,n);
-    for(int i=0;i<n;i++) {
-        cairo_rectangle_int_t b;
-        cairo_region_get_rectangle(r,i,&b);
-        a[i]=(XRectangle){b.x,b.y,b.width,b.height};
-    }
-    XShapeCombineRectangles(display,v->id,ShapeBounding,0,0,a,n,ShapeSet,Unsorted);
+void shape(View *v,GArray *r) {
+    XShapeCombineRectangles(display,v->id,ShapeBounding,0,0,(XRectangle *)r->data,r->len,ShapeSet,Unsorted);
+}
+static void release(Canvas *c) {
+    if(!c->pixmap) return;
+    XftDrawDestroy(c->text);
+    XFreeGC(display,c->copy);
+    XFreePixmap(display,c->pixmap);
+    *c=(Canvas){0};
 }
 void title(View *v,const char *s) {
     XStoreName(display,v->id,s);
@@ -46,6 +46,7 @@ void drop(View *v) {
     }
     if(v->ic) XDestroyIC(v->ic);
     for(unsigned i=0;i<G_N_ELEMENTS(views);i++) if(views[i]==v) views[i]=NULL;
+    release(&v->canvas);
     XDestroyWindow(display,v->id);
     v->ic=NULL;
     v->id=0;
@@ -66,7 +67,7 @@ void add_hit(View *v,Box b,int id) {
     v->hit[id]=b;
     v->count=MAX(v->count,id+1);
 }
-void button(View *v,cairo_t *c,Box b,int id,const char *label) {
+void button(View *v,Canvas *c,Box b,int id,const char *label) {
     add_hit(v,b,id);
     gboolean hot=v->hover==id;
     bevel(c,b,3,0xffffff,hot?0xa1d3fc:0xd5d9dc,hot?0x3d8fcf:0x909598,1);
@@ -74,21 +75,22 @@ void button(View *v,cairo_t *c,Box b,int id,const char *label) {
 }
 void redraw(View *v) {
     if(!v->id) return;
-    Pixmap p=XCreatePixmap(display,v->id,v->width,v->height,depth);
-    cairo_surface_t *s=cairo_xlib_surface_create(display,p,visual,v->width,v->height);
-    cairo_t *c=cairo_create(s);
-    cairo_set_operator(c,CAIRO_OPERATOR_CLEAR);
-    cairo_paint(c);
-    cairo_set_operator(c,CAIRO_OPERATOR_OVER);
+    Canvas *c=&v->canvas;
+    if(c->width!=v->width || c->height!=v->height) {
+        release(c);
+        c->width=v->width; c->height=v->height;
+        c->pixmap=XCreatePixmap(display,v->id,v->width,v->height,depth);
+        c->text=XftDrawCreate(display,c->pixmap,visual,cmap);
+        if(!c->text || !(c->dest=XftDrawPicture(c->text))) g_error("Xft cannot create an ARGB picture");
+        XGCValues values={.graphics_exposures=False};
+        c->copy=XCreateGC(display,v->id,GCGraphicsExposures,&values);
+    }
+    XRenderColor clear={0};
+    XRenderFillRectangle(display,PictOpSrc,c->dest,&clear,0,0,c->width,c->height);
     memset(v->hit,0,sizeof v->hit);
     v->count=0;
     v->draw(v,c);
-    cairo_destroy(c);
-    cairo_surface_destroy(s);
-    GC gc=XCreateGC(display,v->id,0,NULL);
-    XCopyArea(display,p,v->id,gc,0,0,v->width,v->height,0,0);
-    XFreeGC(display,gc);
-    XFreePixmap(display,p);
+    XCopyArea(display,c->pixmap,v->id,c->copy,0,0,c->width,c->height,0,0);
     XFlush(display);
 }
 void show(View *v,const char *name,const char *kind,Box b) {
@@ -126,7 +128,13 @@ static int hit(View *v,int x,int y) {
 }
 static void close_view(View *v) { if(v->close) v->close(); else drop(v); }
 static void dispatch(View *v,XEvent *e) {
-    if(e->type==Expose) { if(!e->xexpose.count) redraw(v); return; }
+    if(e->type==Expose) {
+        XExposeEvent *a=&e->xexpose;
+        Canvas *c=&v->canvas;
+        if(c->pixmap) XCopyArea(display,c->pixmap,v->id,c->copy,a->x,a->y,a->width,a->height,a->x,a->y);
+        if(!a->count) XFlush(display);
+        return;
+    }
     if(e->type==ConfigureNotify) {
         if(v->width!=e->xconfigure.width || v->height!=e->xconfigure.height) {
             v->width=e->xconfigure.width; v->height=e->xconfigure.height;
@@ -190,6 +198,9 @@ void init_display(void) {
     if(!display) g_error("Cannot open X display");
     root=DefaultRootWindow(display);
     int screen=DefaultScreen(display);
+    int major,minor;
+    if(!XRenderQueryVersion(display,&major,&minor) || (major==0 && minor<10))
+        g_error("Heritage requires XRender 0.10 or later");
     XVisualInfo info;
     if(!XMatchVisualInfo(display,screen,32,TrueColor,&info)) g_error("Heritage requires an ARGB X11 visual");
     depth=info.depth; visual=info.visual;

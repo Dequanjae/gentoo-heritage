@@ -110,10 +110,10 @@ static void navigate(View *v,int id) {
     else if(id>=20) { navigate(v,id-20); return; }
     redraw(v);
 }
-static void centre(View *v,cairo_t *c) {
+static void centre(View *v,Canvas *c) {
     int w=v->width,h=v->height;
     const Category *current=&categories[page];
-    color(c,0xffffff,1); cairo_paint(c);
+    fill(c,(Box){0,0,w,h},0xffffff,1);
     bevel(c,(Box){0,0,w,40},0,0xfdfdfd,0xb6b7b9,0x777777,1);
     button(v,c,(Box){8,7,26,25},0,"‹");
     bevel(c,(Box){41,7,w-50,25},1,0xffffff,0xfefefe,0x999999,1);
@@ -142,7 +142,7 @@ static void centre(View *v,cairo_t *c) {
             icon(c,(Box){b.x,b.y,48,b.h},a->icon,a->fallback,NULL,38);
             type(c,(Box){b.x+53,b.y+10,b.w-55,23},a->title,12,TRUE,FALSE,0x151515);
             lines(c,(Box){b.x+53,b.y+38,b.w-55,b.h-40},a->description,11,0x52565c);
-            color(c,0xcccccc,1);cairo_rectangle(c,b.x,b.y+b.h-1,b.w,1);cairo_fill(c);
+            fill(c,(Box){b.x,b.y+b.h-1,b.w,1},0xcccccc,1);
         }
     } else {
         type(c,(Box){210,95,w-225,28},current->description,12,FALSE,FALSE,0x445566);
@@ -173,7 +173,7 @@ static void power_click(View *v,int id) {
     v->hover=-1;
     redraw(v);
 }
-static void power_draw(View *v,cairo_t *c) {
+static void power_draw(View *v,Canvas *c) {
     bevel(c,(Box){0,0,v->width,v->height},0,0xffffff,0xd3e0ef,0x8596a8,1);
     type(c,(Box){18,14,390,28},confirm?"Save your work first":"Power options",16,TRUE,FALSE,0x15304c);
     Box b[6];

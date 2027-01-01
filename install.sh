@@ -42,9 +42,9 @@ as_root() {
 build_shell() (
     out=${1:-build/heritage-shell}
     mkdir -p "$(dirname "$out")"
-    libs='gio-2.0 gdk-pixbuf-2.0 pangocairo cairo-xlib x11 xinerama xext'
+    libs='gio-2.0 gdk-pixbuf-2.0 xft xrender x11 xinerama xext'
     pkg-config --exists $libs || {
-        echo 'Need GLib, GdkPixbuf, Pango, Cairo and X11 development packages' >&2
+        echo 'Need GLib, GdkPixbuf, Xft, XRender and X11 development packages' >&2
         exit 1
     }
     tmp=$(mktemp "$out.XXXXXX")

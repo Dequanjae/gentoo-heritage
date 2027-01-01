@@ -141,31 +141,18 @@ static void activate(int part) {
 }
 
 static gboolean hot(int id) { return hover==id || focus==id; }
-static void backdrop(cairo_t *c) {
+static void backdrop(Canvas *c) {
     Box b=ui.box[FRAME];
-    cairo_save(c);
-    rounded(c,b,9);
-    cairo_clip(c);
-    cairo_pattern_t *p=cairo_pattern_create_linear(0,b.y,0,b.y+b.h);
+    Gradient g={0},*p=&g;
     stop(p,0,0xc7ced5,.57); stop(p,.025,0x555b62,.62); stop(p,.105,0x101418,.73);
     stop(p,.67,0x101417,.54); stop(p,.9,0x181b1f,.67); stop(p,1,0x080a0f,.81);
-    cairo_set_source(c,p);
-    cairo_paint(c);
-    cairo_pattern_destroy(p);
-    p=cairo_pattern_create_linear(0,0,b.w,b.h*.55);
+    linear(c,b,9,p,0,b.y,0,b.y+b.h);
+    g=(Gradient){0};
     stop(p,0,0xffffff,.39); stop(p,.31,0xffffff,.04); stop(p,.315,0,0);
     stop(p,.70,0,.13); stop(p,.72,0xffffff,.04); stop(p,.98,0xffffff,0);
-    cairo_set_source(c,p);
-    cairo_paint(c);
-    cairo_pattern_destroy(p);
-    cairo_restore(c);
-    rounded(c,b,9);
-    color(c,0xffffff,.92);
-    cairo_set_line_width(c,1);
-    cairo_stroke(c);
-    rounded(c,inset(b,1),8);
-    color(c,0,.4);
-    cairo_stroke(c);
+    linear(c,b,9,p,0,0,b.w,b.h*.55);
+    border(c,b,9,0xffffff,.92);
+    border(c,inset(b,1),8,0,.4);
     Box brand=ui.box[BRAND];
     type(c,brand,"Gentoo",18,TRUE,FALSE,0xffffff);
     type(c,offset(brand,82),"Heritage",11,FALSE,FALSE,0xffffff);
@@ -176,7 +163,7 @@ static void backdrop(cairo_t *c) {
     type(c,ui.box[ACCOUNT],username,14,TRUE,TRUE,0xffffff);
     type(c,ui.box[EDITION],"Gentoo Linux",11,FALSE,TRUE,0xffffff);
 }
-static void applications(cairo_t *c) {
+static void applications(Canvas *c) {
     bevel(c,ui.box[PANEL],5,0xffffff,0xf7f7f7,0x697078,1);
     type(c,offset(ui.box[HEADING],3),searching()?"Search results":all?"All applications":"Favorites",11,TRUE,FALSE,0x505458);
     if(!count()) type(c,ui.box[APP_FIRST],"No matching apps",12,FALSE,TRUE,0x454545);
@@ -211,7 +198,7 @@ static void applications(cairo_t *c) {
     bevel(c,sw,3,0xfafafa,hot(SWITCH)?0xbcd9ed:0xdedede,0xbababa,1);
     type(c,offset(sw,7),all?"‹  Favorites":"All applications  ›",12,TRUE,FALSE,0x303437);
 }
-static void shortcuts(cairo_t *c) {
+static void shortcuts(Canvas *c) {
     for(int i=0;i<10;i++) {
         Box b=ui.box[PLACE_FIRST+i];
         gboolean settings=i==9;
@@ -222,21 +209,13 @@ static void shortcuts(cairo_t *c) {
     }
     for(int id=DIVIDER;id<=RULE;id+=2) {
         Box b=ui.box[id];
-        color(c,0,.42);
-        cairo_rectangle(c,b.x,b.y+b.h/2,b.w,1);
-        cairo_fill(c);
-        color(c,0xffffff,.32);
-        cairo_rectangle(c,b.x,b.y+b.h/2+1,b.w,1);
-        cairo_fill(c);
+        fill(c,(Box){b.x,b.y+b.h/2,b.w,1},0,.42);
+        fill(c,(Box){b.x,b.y+b.h/2+1,b.w,1},0xffffff,.32);
     }
     type(c,offset(ui.box[QUICK],4),"Quick settings",10,TRUE,FALSE,0xffffff);
 }
-static void search_box(cairo_t *);
-static void draw(View *w,cairo_t *c) {
-    cairo_save(c);
-    cairo_set_operator(c,CAIRO_OPERATOR_CLEAR);
-    cairo_paint(c);
-    cairo_set_operator(c,CAIRO_OPERATOR_OVER);
+static void search_box(Canvas *);
+static void draw(View *w,Canvas *c) {
     backdrop(c);
     applications(c);
     search_box(c);
@@ -252,7 +231,6 @@ static void draw(View *w,cairo_t *c) {
     icon(c,ui.box[POWER],"power","system-shutdown",NULL,16);
     type(c,ui.box[LOCK],"Lock",11,FALSE,TRUE,0xffffff);
     type(c,ui.box[EXIT_SESSION],armed?"Confirm logout":"End session",11,FALSE,TRUE,0xffffff);
-    cairo_restore(c);
 }
 static void select_index(int next) {
     if(!count()) return;
@@ -286,42 +264,14 @@ static gboolean key(KeySym sym,unsigned state) {
     }
     return TRUE;
 }
-static int shift;
-static void search_box(cairo_t *c) {
+
+static void search_box(Canvas *c) {
     Box b=ui.box[SEARCH];
     bevel(c,b,3,0xffffff,0xffffff,0x519bd1,1);
     type(c,(Box){b.x,b.y,24,b.h},"⌕",19,TRUE,TRUE,0x475968);
     b=offset(b,24);
     if(!query->len) type(c,b,"Search installed apps",11,FALSE,FALSE,0x7c848e);
-    cairo_save(c);
-    cairo_rectangle(c,b.x,b.y,b.w-4,b.h);
-    cairo_clip(c);
-    g_autoptr(PangoLayout) layout=pango_cairo_create_layout(c);
-    PangoFontDescription *font=pango_font_description_from_string("DejaVu Sans 12px");
-    pango_layout_set_font_description(layout,font);
-    pango_font_description_free(font);
-    pango_layout_set_single_paragraph_mode(layout,TRUE);
-    pango_layout_set_text(layout,query->str,-1);
-    PangoRectangle pos;
-    pango_layout_get_cursor_pos(layout,caret,&pos,NULL);
-    int cursor=PANGO_PIXELS(pos.x);
-    shift=MAX(0,cursor-b.w+10);
-    int x=b.x+1-shift;
-    if(anchor!=caret) {
-        PangoAttrList *attrs=pango_attr_list_new();
-        PangoAttribute *bg=pango_attr_background_new(0x9999,0xcccc,0xeeee);
-        bg->start_index=MIN(anchor,caret);
-        bg->end_index=MAX(anchor,caret);
-        pango_attr_list_insert(attrs,bg);
-        pango_layout_set_attributes(layout,attrs);
-        pango_attr_list_unref(attrs);
-    }
-    color(c,0x192637,1);
-    cairo_move_to(c,x,b.y+(b.h-PANGO_PIXELS(pos.height))/2);
-    pango_cairo_show_layout(c,layout);
-    cairo_rectangle(c,x+cursor,b.y+5,1,b.h-10);
-    cairo_fill(c);
-    cairo_restore(c);
+    entry_text(c,b,query->str,caret,anchor);
 }
 static void replace(const char *s) {
     if(!g_utf8_validate(s,-1,NULL) || strlen(s)>1024) return;
@@ -403,11 +353,11 @@ void show_menu(void) {
     menu=(View){.draw=draw,.event=events,.close=dismiss_menu};
     show(&menu,"Heritage Launcher","_NET_WM_WINDOW_TYPE_POPUP_MENU",
          (Box){m.x+9,m.y+m.h-ui.height-80,ui.width,ui.height});
-    cairo_region_t *r=cairo_region_create();
+    GArray *r=g_array_new(FALSE,FALSE,sizeof(XRectangle));
     Box a=ui.box[FRAME],b=ui.box[PROFILE];
     glass_region(r,a.x,a.y,a.w,a.h,9);
     glass_region(r,b.x,b.y,b.w,b.h,8);
     shape(&menu,r);
-    cairo_region_destroy(r);
+    g_array_unref(r);
     grab(&menu);
 }

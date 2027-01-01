@@ -2,21 +2,35 @@
 #include <gio/gio.h>
 #include <glib/gstdio.h>
 #include <gdk-pixbuf/gdk-pixbuf.h>
-#include <pango/pangocairo.h>
+#include <X11/Xft/Xft.h>
+#include <X11/extensions/Xrender.h>
 #include <X11/Xlib.h>
 #include <X11/Xatom.h>
 #include <X11/keysym.h>
 #include <string.h>
 #include "launcher_layout.h"
 
+typedef struct {
+    Pixmap pixmap;
+    XftDraw *text;
+    Picture dest;
+    GC copy;
+    int width,height;
+} Canvas;
+typedef struct {
+    XFixed positions[8];
+    XRenderColor colors[8];
+    int count;
+} Gradient;
 typedef struct View View;
 struct View {
     Window id;
+    Canvas canvas;
     XIC ic;
     int width,height,hover,pressed,selected;
     Box hit[128];
     int count;
-    void (*draw)(View *,cairo_t *);
+    void (*draw)(View *,Canvas *);
     void (*click)(View *,int);
     void (*event)(View *,XEvent *);
     void (*close)(void);
@@ -33,28 +47,30 @@ void show(View *,const char *,const char *,Box);
 void title(View *,const char *);
 void drop(View *);
 void redraw(View *);
-void shape(View *,cairo_region_t *);
+void shape(View *,GArray *);
 void grab(View *);
 void add_hit(View *,Box,int);
-void button(View *,cairo_t *,Box,int,const char *);
+void button(View *,Canvas *,Box,int,const char *);
 void grid(Box,Box *,int,int,int);
-void icon(cairo_t *,Box,const char *,const char *,GIcon *,int);
-void paint_icon(cairo_t *,Box,GdkPixbuf *);
-void source_pixbuf(cairo_t *,GdkPixbuf *,int,int);
+void icon(Canvas *,Box,const char *,const char *,GIcon *,int);
+void paint_icon(Canvas *,Box,GdkPixbuf *);
+void dock_art(Canvas *,Box,GdkPixbuf *,gboolean);
 Box inset(Box,int);
 Box offset(Box,int);
-void color(cairo_t *,unsigned,double);
-void stop(cairo_pattern_t *,double,unsigned,double);
-void rounded(cairo_t *,Box,double);
-void bevel(cairo_t *,Box,int,unsigned,unsigned,unsigned,double);
-void type(cairo_t *,Box,const char *,int,gboolean,gboolean,unsigned);
-void lines(cairo_t *,Box,const char *,int,unsigned);
+void fill(Canvas *,Box,unsigned,double);
+void stop(Gradient *,double,unsigned,double);
+void linear(Canvas *,Box,int,Gradient *,int,int,int,int);
+void border(Canvas *,Box,int,unsigned,double);
+void entry_text(Canvas *,Box,const char *,int,int);
+void bevel(Canvas *,Box,int,unsigned,unsigned,unsigned,double);
+void type(Canvas *,Box,const char *,int,gboolean,gboolean,unsigned);
+void lines(Canvas *,Box,const char *,int,unsigned);
 void perform(const char *);
 #define HOME (g_get_home_dir())
 typedef struct { const char *title, *key, *fallback, *command; } App;
 extern const App favorites[9];
 extern char *base, *prefs;
-void glass_region(cairo_region_t *,int,int,int,int,int);
+void glass_region(GArray *,int,int,int,int,int);
 GdkPixbuf *pix(const char *,const char *,int);
 void message(const char *);
 gboolean run(const char *,const char *);

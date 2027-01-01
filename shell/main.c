@@ -15,18 +15,18 @@ const App favorites[] = {
 };
 
 // Add a rounded panel to the X11 shape, avoiding a blurred transparent rectangle.
-void glass_region(cairo_region_t *shape,int x,int y,int width,int height,int radius) {
+void glass_region(GArray *shape,int x,int y,int width,int height,int radius) {
     if(width<1 || height<1) return;
     radius=MIN(radius,MIN(width,height)/2);
-    cairo_rectangle_int_t center={x,y+radius,width,height-2*radius};
-    if(center.height>0) cairo_region_union_rectangle(shape,&center);
+    XRectangle center={x,y+radius,width,height-2*radius};
+    if(center.height>0) g_array_append_val(shape,center);
     for(int row=0;row<radius;row++) {
         double dy=radius-row-.5;
         int inset=(int)floor(radius-sqrt(radius*radius-dy*dy));
-        cairo_rectangle_int_t span={x+inset,y+row,width-2*inset,1};
-        cairo_region_union_rectangle(shape,&span);
+        XRectangle span={x+inset,y+row,width-2*inset,1};
+        g_array_append_val(shape,span);
         span.y=y+height-1-row;
-        cairo_region_union_rectangle(shape,&span);
+        g_array_append_val(shape,span);
     }
 }
 GdkPixbuf *pix(const char *key,const char *fallback,int size) {

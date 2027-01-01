@@ -7,13 +7,7 @@ static int ntasks;
 static char battery[20];
 static const char *network;
 static const char *titles[]={"Home","File System","Trash","Documents","Downloads","Pictures"};
-static void circle(cairo_t *c,double x,double radius) {
-    cairo_arc(c,x,30,radius,0,2*G_PI);
-    cairo_fill(c);
-}
-static void art(cairo_t *c,Box b,const char *key,const char *fallback,gboolean orb) {
-    cairo_save(c);
-    cairo_translate(c,b.x,b.y);
+static void art(Canvas *c,Box b,const char *key,const char *fallback,gboolean orb) {
     static GHashTable *artwork;
     if(!artwork) artwork=g_hash_table_new_full(g_str_hash,g_str_equal,NULL,g_object_unref);
     GdkPixbuf *pic=g_hash_table_lookup(artwork,key);
@@ -21,47 +15,7 @@ static void art(cairo_t *c,Box b,const char *key,const char *fallback,gboolean o
         pic=pix(key,fallback,orb?38:33);
         g_hash_table_insert(artwork,(gpointer)key,pic);
     }
-    double mid=b.w/2.;
-    int height=gdk_pixbuf_get_height(pic);
-    if(orb) {
-        cairo_translate(c,0,b.h/2.0-30);
-        cairo_set_source_rgba(c,0,0,0,.56);
-        circle(c,mid,29);
-        cairo_set_source_rgba(c,.95,.9,1,.94);
-        circle(c,mid,27.6);
-        cairo_pattern_t *shine=cairo_pattern_create_radial(mid-8,13,2,mid,30,27);
-        const double stops[][3]={{0,.91,1},{.39,.57,.93},{.74,.28,.61},{.93,.18,.39},{1,.69,1}};
-        for(int i=0;i<5;i++)
-            cairo_pattern_add_color_stop_rgb(shine,stops[i][0],stops[i][1],stops[i][1]*.70,stops[i][2]);
-        cairo_set_source(c,shine);
-        circle(c,mid,26.7);
-        cairo_pattern_destroy(shine);
-    }
-    double x=round(mid-gdk_pixbuf_get_width(pic)/2.0), y=orb ? round((60-height)/2.0) : 4;
-    source_pixbuf(c,pic,x+1,y+2);
-    cairo_pattern_t *mask=cairo_pattern_reference(cairo_get_source(c));
-    cairo_set_source_rgba(c,0,0,0,.78);
-    cairo_mask(c,mask);
-    cairo_pattern_destroy(mask);
-    source_pixbuf(c,pic,x,y);
-    cairo_paint(c);
-    if(orb) {
-        cairo_translate(c,mid,16);
-        cairo_scale(c,21,10);
-        cairo_arc(c,0,0,1,0,2*G_PI);
-        cairo_set_source_rgba(c,1,1,1,.24);
-        cairo_fill(c);
-    } else {
-        cairo_translate(c,0,2*(y+height)+2);
-        cairo_scale(c,1,-1);
-        source_pixbuf(c,pic,x,y);
-        cairo_pattern_t *fade=cairo_pattern_create_linear(0,y+height,0,y+height-8);
-        cairo_pattern_add_color_stop_rgba(fade,0,1,1,1,.42);
-        cairo_pattern_add_color_stop_rgba(fade,1,1,1,1,0);
-        cairo_mask(c,fade);
-        cairo_pattern_destroy(fade);
-    }
-    cairo_restore(c);
+    dock_art(c,b,pic,orb);
 }
 static gboolean polling,dirty;
 static void task_result(GObject *source,GAsyncResult *result,gpointer data) {
@@ -147,7 +101,7 @@ static gboolean tick(gpointer data) {
 }
 static const char *commands[]={"xfe","heritage-terminal","@Help","@settings","@power"};
 static void context_click(View *v,int i) { drop(v); perform(commands[i]); }
-static void context_draw(View *v,cairo_t *c) {
+static void context_draw(View *v,Canvas *c) {
     const char *labels[]={"Open XFE","Terminal","Ask Larry","System Settings","Power"};
     Box cells[5];
     grid((Box){5,6,168,145},cells,1,5,1);
@@ -166,7 +120,7 @@ static void right_click(View *v,XEvent *e) {
         (Box){MIN(m.x+m.w-180,e->xbutton.x_root),MIN(m.y+m.h-160,e->xbutton.y_root),178,157});
     grab(&context);
 }
-static void desk_draw(View *v,cairo_t *c) {
+static void desk_draw(View *v,Canvas *c) {
     Box cells[6];
     grid((Box){0,0,88,v->height},cells,1,6,10);
     for(int i=0,j=0;i<6;i++) if(paths[i]) {
@@ -196,12 +150,12 @@ static void dock_click(View *v,int i) {
     else if(i>=11 && i<11+npins) open_pin(pin_ids[i-11]);
     else if(i>=16 && i<16+ntasks) run("wmctrl -ia",taskid[i-16]);
 }
-static void dock_draw(View *v,cairo_t *c) {
+static void dock_draw(View *v,Canvas *c) {
     int w=v->width;
-    cairo_pattern_t *p=cairo_pattern_create_linear(0,14,0,62);
+    Gradient g={0},*p=&g;
     stop(p,0,0xffffff,.95);stop(p,.05,0x8f9daa,.55);stop(p,.48,0x485360,.51);
     stop(p,.51,0x070a0e,.67);stop(p,.93,0x273039,.48);stop(p,1,0xffffff,.63);
-    cairo_set_source(c,p);cairo_rectangle(c,0,14,w,48);cairo_fill(c);cairo_pattern_destroy(p);
+    linear(c,(Box){0,14,w,48},0,p,0,14,0,62);
     Box a[6],orb={0,2,61,60};
     add_hit(v,orb,0);
     art(c,orb,"gentoo","start-here",TRUE);
@@ -254,9 +208,9 @@ void start_dock(void) {
     long strut[]={0,0,0,DisplayHeight(display,DefaultScreen(display))-m.y-m.h+52,0,0,0,0,0,0,m.x,m.x+m.w-1};
     XChangeProperty(display,dock.id,XInternAtom(display,"_NET_WM_STRUT_PARTIAL",False),XA_CARDINAL,32,PropModeReplace,(unsigned char *)strut,12);
     XChangeProperty(display,dock.id,XInternAtom(display,"_NET_WM_STRUT",False),XA_CARDINAL,32,PropModeReplace,(unsigned char *)strut,4);
-    cairo_region_t *r=cairo_region_create();
+    GArray *r=g_array_new(FALSE,FALSE,sizeof(XRectangle));
     glass_region(r,0,14,m.w,48,0);glass_region(r,0,2,61,60,30);
-    shape(&dock,r);cairo_region_destroy(r);
+    shape(&dock,r);g_array_unref(r);
     for(int i=0;i<6;i++) {
         g_free(paths[i]);
         paths[i]=i<3?g_strdup(i==0?HOME:i==1?"/":"trash:///"):g_build_filename(HOME,titles[i],NULL);

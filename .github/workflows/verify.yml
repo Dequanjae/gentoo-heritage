@@ -13,14 +13,16 @@ jobs:
       - name: Install test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config libx11-dev libxinerama-dev libxcursor-dev libxft-dev libxrender-dev libxext-dev libglib2.0-dev libgdk-pixbuf-2.0-dev libpango1.0-dev libcairo2-dev librsvg2-common stterm xdotool xvfb xauth dbus-x11 x11-utils x11-xserver-utils libnotify-bin wmctrl picom feh scrot imagemagick adwaita-icon-theme
+          sudo apt-get install -y build-essential pkg-config libx11-dev libxinerama-dev libxcursor-dev libxft-dev libxrender-dev libxext-dev libglib2.0-dev libgdk-pixbuf-2.0-dev librsvg2-common stterm xdotool xvfb xauth dbus-x11 x11-utils x11-xserver-utils libnotify-bin wmctrl picom feh scrot imagemagick adwaita-icon-theme
       - name: Test, build and start a virtual session
         run: |
           export PATH=/usr/bin:/bin
           bash install.sh check
           bash install.sh build shell
           ldd build/heritage-shell | tee /tmp/shell-deps
-          if grep -E "lib(gtk|gdk)[-.]" /tmp/shell-deps; then exit 1; fi
+          if grep -E "lib(gtk|gdk|cairo|pango)[-.]" /tmp/shell-deps; then exit 1; fi
+          grep -F libXft.so /tmp/shell-deps
+          grep -F libXrender.so /tmp/shell-deps
           bash install.sh build sxwm
           bash tests/smoke.sh
           LIBGL_ALWAYS_SOFTWARE=1 HERITAGE_PICOM=picom bash tests/smoke.sh
@@ -35,6 +37,19 @@ jobs:
           test ! -e "$HOME/.local/bin/heritage-shell"
           test ! -e "$HOME/.local/bin/heritage-sxwm"
           test ! -e "$HOME/.xinitrc"
+      - name: Check out the pinned Cairo reference for comparison
+        uses: actions/checkout@v4
+        with:
+          ref: c28bf0a684b88a0cdaca2dd8e61c992970cd4849
+          path: build/reference
+          persist-credentials: false
+          sparse-checkout: |
+            shell
+            vendor/clay
+      - name: Compare synchronized redraws on Xvfb
+        run: |
+          sudo apt-get install -y libpango1.0-dev libcairo2-dev
+          bash tests/redraw.sh build/reference
       - uses: actions/upload-artifact@v4
         if: always()
         with:

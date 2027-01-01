@@ -1,66 +1,170 @@
 #include "heritage.h"
-// Skin primitives. All dimensions are in X11 pixels.
-Box inset(Box b,int n) {
-    return (Box){b.x+n,b.y+n,b.w-2*n,b.h-2*n};
+#include <X11/Xutil.h>
+#include <math.h>
+
+Box inset(Box b,int n) { return (Box){b.x+n,b.y+n,b.w-2*n,b.h-2*n}; }
+Box offset(Box b,int x) { return (Box){b.x+x,b.y,b.w-x,b.h}; }
+
+static XRenderColor rgba(unsigned rgb,double a) {
+    return (XRenderColor){((rgb>>16)&255)*257,((rgb>>8)&255)*257,(rgb&255)*257,65535*a+.5};
 }
-void rounded(cairo_t *c,Box b,double r) {
-    double x=b.x+.5,y=b.y+.5,w=b.w-1,h=b.h-1;
-    cairo_new_sub_path(c);
-    cairo_arc(c,x+w-r,y+r,r,-G_PI_2,0);
-    cairo_arc(c,x+w-r,y+h-r,r,0,G_PI_2);
-    cairo_arc(c,x+r,y+h-r,r,G_PI_2,G_PI);
-    cairo_arc(c,x+r,y+r,r,G_PI,3*G_PI_2);
-    cairo_close_path(c);
+// RENDER expects premultiplied solids but interpolates straight gradient stops.
+static XRenderColor solid(unsigned rgb,double a) {
+    XRenderColor k=rgba(rgb,a);
+    k.red*=a; k.green*=a; k.blue*=a;
+    return k;
 }
-void color(cairo_t *c,unsigned rgb,double alpha) {
-    cairo_set_source_rgba(c,(rgb>>16)/255.,((rgb>>8)&255)/255.,(rgb&255)/255.,alpha);
+void fill(Canvas *c,Box b,unsigned rgb,double a) {
+    if(b.w<1 || b.h<1) return;
+    XRenderColor color=solid(rgb,a);
+    XRenderFillRectangle(display,PictOpOver,c->dest,&color,b.x,b.y,b.w,b.h);
 }
-void stop(cairo_pattern_t *p,double at,unsigned rgb,double alpha) {
-    cairo_pattern_add_color_stop_rgba(p,at,(rgb>>16)/255.,((rgb>>8)&255)/255.,(rgb&255)/255.,alpha);
+void stop(Gradient *g,double at,unsigned rgb,double alpha) {
+    g_assert(g->count<8);
+    g->positions[g->count]=XDoubleToFixed(at);
+    g->colors[g->count++]=rgba(rgb,alpha);
 }
-void bevel(cairo_t *c,Box b,int radius,unsigned top,unsigned bottom,unsigned edge,double alpha) {
-    cairo_pattern_t *p=cairo_pattern_create_linear(0,b.y,0,b.y+b.h);
-    stop(p,0,top,alpha);
-    stop(p,1,bottom,alpha);
-    rounded(c,b,radius);
-    cairo_set_source(c,p);
-    cairo_fill_preserve(c);
-    color(c,edge,MIN(1.,alpha+.32));
-    cairo_set_line_width(c,1);
-    cairo_stroke(c);
-    cairo_pattern_destroy(p);
+static XImage *image_new(int w,int h,int depth) {
+    XImage *im=XCreateImage(display,DefaultVisual(display,DefaultScreen(display)),depth,ZPixmap,0,NULL,w,h,32,0);
+    if(!im) g_error("Cannot create XRender upload buffer");
+    im->data=calloc(h,im->bytes_per_line);
+    if(!im->data) g_error("Cannot allocate XRender upload buffer");
+    return im;
 }
-void type(cairo_t *c,Box b,const char *text,int px,gboolean bold,gboolean center,unsigned rgb) {
-    if(!text || !*text) return;
-    g_autoptr(PangoLayout) layout=pango_cairo_create_layout(c);
-    PangoFontDescription *font=pango_font_description_from_string("DejaVu Sans");
-    pango_font_description_set_absolute_size(font,px*PANGO_SCALE);
-    if(bold) pango_font_description_set_weight(font,PANGO_WEIGHT_BOLD);
-    pango_layout_set_font_description(layout,font);
-    pango_font_description_free(font);
-    pango_layout_set_single_paragraph_mode(layout,TRUE);
-    pango_layout_set_ellipsize(layout,PANGO_ELLIPSIZE_END);
-    pango_layout_set_width(layout,b.w*PANGO_SCALE);
-    pango_layout_set_alignment(layout,center?PANGO_ALIGN_CENTER:PANGO_ALIGN_LEFT);
-    pango_layout_set_text(layout,text,-1);
-    int h;
-    pango_layout_get_pixel_size(layout,NULL,&h);
-    int y=b.y+(b.h-h)/2;
-    if(rgb==0xffffff) {
-        color(c,0,.95);
-        cairo_move_to(c,b.x,y+1);
-        pango_cairo_show_layout(c,layout);
+static Picture upload(XImage *im) {
+    Pixmap pix=XCreatePixmap(display,root,im->width,im->height,im->depth);
+    GC gc=XCreateGC(display,pix,0,NULL);
+    XPutImage(display,pix,gc,im,0,0,0,0,im->width,im->height);
+    XFreeGC(display,gc);
+    XRenderPictFormat *fmt=XRenderFindStandardFormat(display,im->depth==8?PictStandardA8:PictStandardARGB32);
+    Picture pic=XRenderCreatePicture(display,pix,fmt,0,NULL);
+    XDestroyImage(im);
+    XFreePixmap(display,pix);
+    return pic;
+}
+// Cache coverage masks for rounded rectangles, outlines and elliptical highlights.
+typedef struct {int w,h,r; gboolean ring; Picture pic;} MaskEntry;
+static double coverage(double x,double y,double w,double h,int r) {
+    if(w<=0 || h<=0) return 0;
+    double dx=fabs(x-w*.5),dy=fabs(y-h*.5);
+    if(r<0) {
+        double d=hypot(dx*2/w,dy*2/h);
+        return CLAMP(.5+(1-d)*MIN(w,h)/2,0.,1.);
     }
-    color(c,rgb,1);
-    cairo_move_to(c,b.x,y);
-    pango_cairo_show_layout(c,layout);
+    if(dx>w*.5 || dy>h*.5) return 0;
+    if(!r) return 1;
+    dx=MAX(0.,dx-w*.5+r); dy=MAX(0.,dy-h*.5+r);
+    return CLAMP(r+.5-hypot(dx,dy),0.,1.);
 }
-void paint_icon(cairo_t *c,Box b,GdkPixbuf *p) {
-    int x=b.x+(b.w-gdk_pixbuf_get_width(p))/2,y=b.y+(b.h-gdk_pixbuf_get_height(p))/2;
-    source_pixbuf(c,p,x,y);
-    cairo_paint(c);
+static Picture mask_for(Box b,int r,gboolean ring) {
+    static MaskEntry cache[64];
+    static unsigned next;
+    if(!r && !ring) return None;
+    r=MIN(r,MIN(b.w,b.h)/2);
+    for(unsigned i=0;i<G_N_ELEMENTS(cache);i++) {
+        MaskEntry *e=cache+i;
+        if(e->w==b.w && e->h==b.h && e->r==r && e->ring==ring) return e->pic;
+    }
+    MaskEntry *e=cache+(next++%G_N_ELEMENTS(cache));
+    if(e->pic) XRenderFreePicture(display,e->pic);
+    XImage *im=image_new(b.w,b.h,8);
+    for(int y=0;y<b.h;y++) for(int x=0;x<b.w;x++) {
+        double a=coverage(x+.5,y+.5,b.w,b.h,r);
+        if(ring) a-=coverage(x-.5,y-.5,b.w-2,b.h-2,MAX(0,r-1));
+        XPutPixel(im,x,y,(unsigned long)(CLAMP(a,0.,1.)*255+.5));
+    }
+    *e=(MaskEntry){b.w,b.h,r,ring,upload(im)};
+    return e->pic;
 }
-void icon(cairo_t *c,Box b,const char *key,const char *fallback,GIcon *gio,int size) {
+static void layer(Canvas *c,Box b,int r,gboolean ring,Picture source) {
+    if(b.w>0 && b.h>0)
+        XRenderComposite(display,PictOpOver,source,mask_for(b,r,ring),c->dest,0,0,0,0,b.x,b.y,b.w,b.h);
+}
+static void tint(Canvas *c,Box b,int r,gboolean ring,unsigned rgb,double a) {
+    XRenderColor k=solid(rgb,a);
+    Picture src=XRenderCreateSolidFill(display,&k);
+    layer(c,b,r,ring,src);
+    XRenderFreePicture(display,src);
+}
+void border(Canvas *c,Box b,int r,unsigned rgb,double a) {
+    tint(c,b,r,TRUE,rgb,a);
+}
+void linear(Canvas *c,Box b,int r,Gradient *g,int x1,int y1,int x2,int y2) {
+    if(b.w<=0 || b.h<=0) return;
+    XLinearGradient path={{XDoubleToFixed(x1-b.x),XDoubleToFixed(y1-b.y)},
+                          {XDoubleToFixed(x2-b.x),XDoubleToFixed(y2-b.y)}};
+    Picture src=XRenderCreateLinearGradient(display,&path,g->positions,g->colors,g->count);
+    XRenderPictureAttributes opts={.repeat=RepeatPad};
+    XRenderChangePicture(display,src,CPRepeat,&opts);
+    layer(c,b,r,FALSE,src);
+    XRenderFreePicture(display,src);
+}
+void bevel(Canvas *c,Box b,int radius,unsigned top,unsigned bottom,unsigned edge,double a) {
+    Gradient g={0};
+    stop(&g,0,top,a); stop(&g,1,bottom,a);
+    linear(c,b,radius,&g,b.x,b.y,b.x,b.y+b.h);
+    border(c,b,radius,edge,MIN(1.,a+.32));
+}
+typedef struct { Picture image,reflection; } Texture;
+static void free_texture(gpointer ptr) {
+    Texture *t=ptr;
+    XRenderFreePicture(display,t->image);
+    if(t->reflection) XRenderFreePicture(display,t->reflection);
+    g_free(t);
+}
+// Icons and their reflections live as long as the cached decoded image.
+static Picture texture(GdkPixbuf *p,gboolean reflect) {
+    Texture *t=g_object_get_data(G_OBJECT(p),"heritage-xrender");
+    if(!t) {
+        t=g_new0(Texture,1);
+        g_object_set_data_full(G_OBJECT(p),"heritage-xrender",t,free_texture);
+    }
+    Picture *result=reflect?&t->reflection:&t->image;
+    if(*result) return *result;
+    int w=gdk_pixbuf_get_width(p),h=gdk_pixbuf_get_height(p),n=gdk_pixbuf_get_n_channels(p);
+    int height=reflect?MIN(h,8):h;
+    XImage *im=image_new(w,height,32);
+    for(int j=0;j<height;j++) {
+        const guint8 *src=gdk_pixbuf_read_pixels(p)+(reflect?h-1-j:j)*gdk_pixbuf_get_rowstride(p);
+        for(int i=0;i<w;i++,src+=n) {
+            guint a=n==4?src[3]:255;
+            if(reflect) a=a*.42*(height-j)/height;
+            XPutPixel(im,i,j,a<<24 | (src[0]*a/255)<<16 | (src[1]*a/255)<<8 | src[2]*a/255);
+        }
+    }
+    *result=upload(im);
+    return *result;
+}
+void paint_icon(Canvas *c,Box b,GdkPixbuf *p) {
+    int w=gdk_pixbuf_get_width(p),h=gdk_pixbuf_get_height(p);
+    layer(c,(Box){b.x+(b.w-w)/2,b.y+(b.h-h)/2,w,h},0,FALSE,texture(p,FALSE));
+}
+void dock_art(Canvas *c,Box b,GdkPixbuf *p,gboolean orb) {
+    int w=gdk_pixbuf_get_width(p),h=gdk_pixbuf_get_height(p);
+    int mid=b.x+b.w/2,x=b.x+(b.w-w+1)/2,y=b.y+(orb?(b.h-h+1)/2:4);
+    if(orb) {
+        tint(c,(Box){mid-29,b.y+1,58,58},-1,FALSE,0,.56);
+        tint(c,(Box){mid-28,b.y+2,56,56},-1,FALSE,0xf2e6ff,.94);
+        Gradient g={0};
+        stop(&g,0,0xe8a2ff,1); stop(&g,.39,0x9166ed,1); stop(&g,.74,0x47329c,1);
+        stop(&g,.93,0x2e2063,1); stop(&g,1,0xb07bff,1);
+        XRadialGradient path={{19<<16,10<<16,2<<16},{27<<16,27<<16,27<<16}};
+        Picture src=XRenderCreateRadialGradient(display,&path,g.positions,g.colors,g.count);
+        XRenderPictureAttributes opts={.repeat=RepeatPad};
+        XRenderChangePicture(display,src,CPRepeat,&opts);
+        layer(c,(Box){mid-27,b.y+3,54,54},-1,FALSE,src);
+        XRenderFreePicture(display,src);
+    }
+    XRenderColor shade=solid(0,.78);
+    Picture shadow=XRenderCreateSolidFill(display,&shade);
+    Picture pic=texture(p,FALSE);
+    XRenderComposite(display,PictOpOver,shadow,pic,c->dest,0,0,0,0,x+1,y+2,w,h);
+    XRenderFreePicture(display,shadow);
+    layer(c,(Box){x,y,w,h},0,FALSE,pic);
+    if(orb) tint(c,(Box){mid-21,b.y+6,42,20},-1,FALSE,0xffffff,.24);
+    else layer(c,(Box){x,y+h+2,w,MIN(h,8)},0,FALSE,texture(p,TRUE));
+}
+void icon(Canvas *c,Box b,const char *key,const char *fallback,GIcon *gio,int size) {
     static GHashTable *cache;
     if(!cache) cache=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_object_unref);
     if(g_hash_table_size(cache)>384) g_hash_table_remove_all(cache);
@@ -78,35 +182,4 @@ void icon(cairo_t *c,Box b,const char *key,const char *fallback,GIcon *gio,int s
         g_hash_table_insert(cache,g_steal_pointer(&id),p);
     }
     paint_icon(c,b,p);
-}
-Box offset(Box b,int x) { return (Box){b.x+x,b.y,b.w-x,b.h}; }
-void source_pixbuf(cairo_t *c,GdkPixbuf *p,int x,int y) {
-    int w=gdk_pixbuf_get_width(p),h=gdk_pixbuf_get_height(p),n=gdk_pixbuf_get_n_channels(p);
-    cairo_surface_t *s=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,w,h);
-    for(int j=0;j<h;j++) {
-        const guint8 *src=gdk_pixbuf_read_pixels(p)+j*gdk_pixbuf_get_rowstride(p);
-        guint32 *dst=(guint32 *)(cairo_image_surface_get_data(s)+j*cairo_image_surface_get_stride(s));
-        for(int i=0;i<w;i++,src+=n) {
-            guint a=n==4?src[3]:255;
-            dst[i]=a<<24 | (src[0]*a/255)<<16 | (src[1]*a/255)<<8 | src[2]*a/255;
-        }
-    }
-    cairo_surface_mark_dirty(s);
-    cairo_set_source_surface(c,s,x,y);
-    cairo_surface_destroy(s);
-}
-void lines(cairo_t *c,Box b,const char *text,int size,unsigned rgb) {
-    g_autoptr(PangoLayout) p=pango_cairo_create_layout(c);
-    PangoFontDescription *f=pango_font_description_from_string("DejaVu Sans");
-    pango_font_description_set_absolute_size(f,size*PANGO_SCALE);
-    pango_layout_set_font_description(p,f);
-    pango_font_description_free(f);
-    pango_layout_set_width(p,b.w*PANGO_SCALE);
-    pango_layout_set_height(p,b.h*PANGO_SCALE);
-    pango_layout_set_wrap(p,PANGO_WRAP_WORD_CHAR);
-    pango_layout_set_ellipsize(p,PANGO_ELLIPSIZE_END);
-    pango_layout_set_text(p,text,-1);
-    color(c,rgb,1);
-    cairo_move_to(c,b.x,b.y);
-    pango_cairo_show_layout(c,p);
 }

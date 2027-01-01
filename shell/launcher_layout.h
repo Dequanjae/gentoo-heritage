@@ -1,7 +1,7 @@
 #pragma once
 #include <stdbool.h>
 
-// Logical pixels. The same Clay boxes drive Cairo, pointer input and the search field.
+// Logical pixels. The same Clay boxes drive XRender, pointer input and the search field.
 enum Part {
     FRAME, BRAND, PANEL, HEADING, SWITCH, SEARCH, PROFILE, ACCOUNT, EDITION,
     DIVIDER, QUICK, RULE, ASK, STATUS, POWER, LOCK, EXIT_SESSION,
