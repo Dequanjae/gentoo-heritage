@@ -18,11 +18,12 @@ cd "$tmp"
 convert -size 4x2 xc:'#ff000080' PNG32:red.png
 convert -size 4x2 xc:'#0000ff80' PNG32:blue.png
 cp red.png 'app icon.png'
+cp blue.png expected.png
 touch -r 'app icon.png' blue.png
 echo '<svg width="4" height="2" xmlns="http://www.w3.org/2000/svg"><rect width="4" height="2" fill="#ff0000"/></svg>' >test.svg
 ./check
 cmp before.png red.png
-cmp 'app icon.png' blue.png
+cmp 'app icon.png' expected.png
 test "$(wc -l <count)" = 3
 test "$(find .cache/shell -name '*.webp' | wc -l)" = 2
 echo "Image scaling, alpha, cache reuse, repair and refresh passed."
