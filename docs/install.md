@@ -40,6 +40,16 @@ Download the Intel/AMD Linux Flatpak from [Photon Studio](https://www.tenzen.stu
 
 The session exports user and system Flatpak desktop entries before starting D-Bus. The Heritage portal profile selects the GTK backend, which brings GTK to the host. Core has no portal requirement. This setup provides common dialogs, without promising screen sharing. Restart your session after upgrading. If a selected app fails, the installer continues and lists a retry command. Check installed apps with `flatpak list --user --app`.
 
+## Hermes Desktop AppImage
+
+Use menu action 4, then option 5, or run `bash install.sh apps hermes` as your desktop account. No Flatpak or Flathub setup is needed. Enter the path of a trusted Nous Research Linux x86_64 AppImage, or type `canary` to download the full x64 bundle from the [official Canary page](https://hermes-assets.nousresearch.com/releases/canary/index.html). Enter skips Hermes. The preview shares data with Stable. Back up `~/.hermes` or your custom Hermes home first.
+
+For repeat installs set `HERITAGE_HERMES_APPIMAGE` to an absolute file path. The installer checks the AppImage header, CPU architecture and transfer length. These checks do not authenticate a local file. It never runs the download during installation. If the release layout changes, use the local file option.
+
+Open **Hermes Desktop** under All applications. The [upstream requirements](https://hermes-agent.nousresearch.com/docs/getting-started/installation/) include glibc 2.35+ on x86_64 and FUSE for normal mounting. Without FUSE, try `~/Applications/Gentoo-Heritage/Hermes-Desktop.AppImage --appimage-extract-and-run`. No sandbox flags or system packages are changed.
+
+Rerun the command to update. To remove the app, close it and delete `~/Applications/Gentoo-Heritage/Hermes-Desktop.AppImage` and `heritage-hermes.desktop` under `$XDG_DATA_HOME/applications` (normally `~/.local/share/applications`). User data and bundles are separate from Heritage desktop rollback.
+
 ## Remaining host setup
 
 - Configure a file manager for `inode/directory`. Folder shortcuts use `xdg-open`.

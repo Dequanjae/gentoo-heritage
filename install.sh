@@ -12,7 +12,7 @@ Gentoo Heritage
   bash install.sh user [--xinitrc]         Build and deploy as your desktop user
   bash install.sh build [shell|sxwm|both] Compile without deploying
   bash install.sh chroot USER [core|all]  Run inside the Gentoo target as root
-  bash install.sh apps [names...]         User Flatpaks: chromium steam photon amethyst
+  bash install.sh apps [names...]         User apps: chromium steam photon amethyst hermes
   bash install.sh rollback [path]         Restore a user backup
   bash install.sh doctor                  Check installed tools
   bash install.sh check                   Run repository tests
@@ -225,7 +225,7 @@ PACKAGES
         esac
     done
     if [[ " ${groups[*]} " == *" apps "* || " ${groups[*]} " == *" complete "* ]]; then
-        echo 'Select individual Flatpaks after the host setup. No apps are installed during a preview.'
+        echo 'Select individual user apps after the host setup. No apps are installed during a preview.'
         browser_id=0
     else
         echo 'Browser    0 None   1 Chromium (Flatpak)'
@@ -273,7 +273,7 @@ packages() {
     esac
     if [[ $mode == desktop ]]; then user_step; fi
     if [[ $EUID == 0 ]]; then
-        echo 'For user Flatpaks run bash install.sh apps as your regular account.'
+        echo 'For user apps run bash install.sh apps as your regular account.'
     elif [[ " ${groups[*]} " == *" apps "* || " ${groups[*]} " == *" complete "* ]]; then
         install_apps || rc=2
     elif [[ $browser == flatpak ]]; then
@@ -292,7 +292,7 @@ menu() {
     1  Install or update the desktop
     2  Install packages only, including optional extras
     3  Rebuild and deploy for this user
-    4  Install or update user Flatpaks
+    4  Install or update user apps (Flatpak and AppImage)
     6  Install inside a Gentoo chroot
 
   Inspect and recover

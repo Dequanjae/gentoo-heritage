@@ -11,8 +11,9 @@ class UserApps(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             bundle=Path(d)/'Photon-Studio-test linux.flatpak'
             bundle.touch()
-            with patch.dict(apps.os.environ,HERITAGE_PHOTON_BUNDLE=str(bundle)), patch.object(apps.os,'geteuid',return_value=1000), patch.object(apps.shutil,'which',return_value='flatpak'), patch.object(apps.subprocess,'run') as run:
+            with patch.object(apps.hermes,'install',return_value=True) as hermes, patch.dict(apps.os.environ,HERITAGE_PHOTON_BUNDLE=str(bundle)), patch.object(apps.os,'geteuid',return_value=1000), patch.object(apps.shutil,'which',return_value='flatpak'), patch.object(apps.subprocess,'run') as run:
                 self.assertEqual(apps.main(['all']),0)
+                hermes.assert_called_once()
                 calls=[c.args[0] for c in run.call_args_list]
                 self.assertTrue(all(c[0]=='flatpak' and '--user' in c for c in calls))
                 self.assertEqual([c[-1] for c in calls if c[1]=='install'],['org.chromium.Chromium','com.valvesoftware.Steam',str(bundle),'io.github.Amethyst.ModManager//stable'])

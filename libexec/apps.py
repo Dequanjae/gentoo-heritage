@@ -1,11 +1,12 @@
-"""Per-user Flatpaks. Keep the vendor and Flathub trust prompts interactive."""
+"""Per-user AppImages and Flatpaks. Keep the vendor and Flathub trust prompts interactive."""
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+import hermes
 
-APPS = ('chromium','steam','photon','amethyst')
+APPS = ('chromium','steam','photon','amethyst','hermes')
 FLATHUB = 'https://flathub.org/repo/flathub.flatpakrepo'
 AMETHYST = 'https://chrisdkn.github.io/Amethyst-Mod-Manager/amethyst.flatpakrepo'
 PHOTON = 'https://www.tenzen.studio/photon/'
@@ -34,23 +35,32 @@ def main(names):
         print('Use your regular desktop account.')
         return 1
     if not names:
-        print('1 Chromium   2 Steam   3 Photon Studio   4 Amethyst Mod Manager')
+        print('1 Chromium   2 Steam   3 Photon Studio   4 Amethyst Mod Manager   5 Hermes Desktop (AppImage)')
         items=input('Choose apps by number, all, or Enter to skip: ').replace(',',' ').split()
-        names=[APPS[int(n)-1] if n in ('1','2','3','4') else n for n in items]
+        names=[APPS[int(n)-1] if n in ('1','2','3','4','5') else n for n in items]
     if not names:return 0
     if names==['all']:names=APPS
     if any(n not in APPS for n in names):
-        print('Choose chromium, steam, photon, amethyst or all.')
+        print('Choose chromium, steam, photon, amethyst, hermes or all.')
         return 64
-    if not shutil.which('flatpak'):
-        print('Install Flatpak support first with bash install.sh system apps as root.')
-        return 2
-    print('Using the user Flathub remote:',FLATHUB,flush=True)
-    flatpak('remote-add','--if-not-exists','flathub',FLATHUB)
     failed=[]
+    flatpak_ready=None
     for name in dict.fromkeys(names):
         try:
-            install(name)
+            if name=='hermes':
+                if not hermes.install():
+                    print('Skipped Hermes Desktop')
+                    continue
+            else:
+                if flatpak_ready is None:
+                    flatpak_ready=False
+                    if shutil.which('flatpak'):
+                        print('Using the user Flathub remote:',FLATHUB,flush=True)
+                        flatpak('remote-add','--if-not-exists','flathub',FLATHUB)
+                        flatpak_ready=True
+                if not flatpak_ready:
+                    raise ValueError('Flatpak or Flathub unavailable. Check Flatpak support first.')
+                install(name)
             print('Installed or current:',name)
         except (ValueError,OSError,EOFError,subprocess.CalledProcessError) as exc:
             print('Failed:',name,exc,file=sys.stderr)

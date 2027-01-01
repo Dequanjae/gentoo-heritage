@@ -29,10 +29,13 @@ Choose **1** and enter **1 2** for core plus Flatpak support. Select apps after 
 | Chromium and Steam | User Flathub remote |
 | Photon Studio | [Tenzen Linux x64 Flatpak bundle](https://www.tenzen.studio/photon/) |
 | Amethyst Mod Manager | [Developer's stable Flatpak repository](https://github.com/ChrisDKN/Amethyst-Mod-Manager) |
+| Hermes Desktop | [Nous Research Linux x64 AppImage](https://hermes-assets.nousresearch.com/releases/canary/index.html) |
 
 Use **4** later to add individual apps. The dock pins Browser and st. Installed apps appear under All applications. See [installation notes](docs/install.md) for bundle updates, portal requirements and Steam compatibility.
 
 **Before first use**, configure a trusted screen locker and a default file manager. Core includes neither. The lock action requires a working `heritage-locker` executable on PATH. Start from a TTY. No graphical login screen is configured.
+
+For Hermes alone run `bash install.sh apps hermes`. Supply your trusted Linux x64 AppImage or type `canary` to download the preview. Back up `~/.hermes` before using Canary. This option works without Flatpak.
 
 ## Update an existing desktop
 
@@ -54,7 +57,7 @@ Choose **3** to rebuild and deploy with existing dependencies, or **1** to updat
 | Preview packages offline or check Portage dependencies | 7 or 8 |
 | Install additional packages without rebuilding | 2 |
 | Rebuild and deploy after a Git update | 3 |
-| Install or update user Flatpaks | 4 |
+| Install or update user apps | 4 |
 | Install from a Gentoo chroot as root | 6 |
 | Check installed tools or restore a desktop backup | 9 or 10 |
 | Test the project or build without deploying | 11 or 12 |

@@ -11,6 +11,7 @@ for folder in ('config','tests'):
 PY
 python3 tests/installer_test.py
 python3 tests/apps_test.py
+python3 tests/hermes_test.py
 bash tests/menu.sh
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
