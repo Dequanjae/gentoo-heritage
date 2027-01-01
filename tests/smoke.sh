@@ -74,7 +74,16 @@ heritage-shell menu
 sleep 2
 xwininfo -root -tree | grep -i "Heritage Launcher"
 pgrep -u "$(id -u)" -x picom >/dev/null
-scrot "$PWD/session-test-$HERITAGE_PICOM.png"
+shot="$PWD/session-test-$HERITAGE_PICOM.png"
+# On the 1280x800 test display the favorites pane is light and the
+# bottom power strip dark. A mapped window can still have stale pixels.
+for attempt in {1..8}; do
+    scrot -o "$shot"
+    contrast=$(convert "$shot" -colorspace Gray -format '%[fx:u.p{230,440}-u.p{175,700}]' info:)
+    if awk -v delta="$contrast" 'BEGIN { exit !(delta > 0.35) }'; then break; fi
+    if [ "$attempt" = 8 ]; then echo "Launcher did not paint ($HERITAGE_PICOM, contrast $contrast)" >&2; exit 1; fi
+    sleep .3
+done
 xdotool key Escape
 sleep .3
 if xwininfo -root -tree | grep -i "Heritage Launcher";then exit 1;fi
