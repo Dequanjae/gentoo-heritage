@@ -6,12 +6,13 @@ diff --git a/Makefile b/Makefile
  PREFIX = /usr/local
  
 -LIBS = -lX11 -lXinerama -lXcursor
-+LIBS = "$(HERITAGE_IMAGES)" $(shell pkg-config --libs gio-2.0 libwebp) -lm -lXft -lXrender -lXext -lX11 -lXinerama -lXcursor
++LIBS = $(shell pkg-config --libs gio-2.0 libwebp) -lm -lXft -lXrender -lXext -lX11 -lXinerama -lXcursor
  
  CPPFLAGS = -D_DEFAULT_SOURCE -D_XOPEN_SOURCE=700
 -CFLAGS = -std=c99 -pedantic -Wall -Wextra -O2 ${CPPFLAGS} -I/usr/X11R6/include
 +CFLAGS = -std=c99 -pedantic -Wall -Wextra -O2 ${CPPFLAGS} -I/usr/X11R6/include -I"$(HERITAGE_INCLUDE)" $(shell pkg-config --cflags xft glib-2.0)
- LDFLAGS = ${LIBS} -L/usr/X11R6/lib
+-LDFLAGS = ${LIBS} -L/usr/X11R6/lib
++LDFLAGS = "$(HERITAGE_IMAGES)" ${LIBS} -L/usr/X11R6/lib
  
  SRC = sxwm.c parser.c utils.c
 diff --git a/sxwm.c b/sxwm.c

@@ -234,6 +234,8 @@ def recommendations(output,arch):
             fields[0]=atom
         if section=='license' and re.fullmatch(r'=[\w+.-]+/[\w+.-]+-\d[\w.+-]*',atom) and len(fields)>1 and all(re.fullmatch(r'[\w][\w.+-]*',v) for v in fields[1:]):
             add('package.license',' '.join(fields))
+        if section=='use' and re.fullmatch(r'[<>=~]*media-libs/libwebp-\d[\w.+-]*',atom) and 'png' in fields[1:]:
+            add('package.use','media-libs/libwebp png')
         for pkg,pattern in [(XFE,r'x11-misc/xfe-\d'),(FOX,r'x11-libs/fox-1\.6(?:\.|-r|\s|:|$)')]:
             if not re.search(pattern,line):continue
             if arch=='amd64' and (('masked by: ~amd64 keyword' in line and 'package.mask' not in line) or
