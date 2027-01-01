@@ -6,11 +6,11 @@ diff --git a/Makefile b/Makefile
  PREFIX = /usr/local
  
 -LIBS = -lX11 -lXinerama -lXcursor
-+LIBS = -lXft -lXrender -lXext -lX11 -lXinerama -lXcursor
++LIBS = $(shell pkg-config --libs gdk-pixbuf-2.0) -lXft -lXrender -lXext -lX11 -lXinerama -lXcursor
  
  CPPFLAGS = -D_DEFAULT_SOURCE -D_XOPEN_SOURCE=700
 -CFLAGS = -std=c99 -pedantic -Wall -Wextra -O2 ${CPPFLAGS} -I/usr/X11R6/include
-+CFLAGS = -std=c99 -pedantic -Wall -Wextra -O2 ${CPPFLAGS} -I/usr/X11R6/include $(shell pkg-config --cflags xft)
++CFLAGS = -std=c99 -pedantic -Wall -Wextra -O2 ${CPPFLAGS} -I/usr/X11R6/include $(shell pkg-config --cflags xft gdk-pixbuf-2.0)
  LDFLAGS = ${LIBS} -L/usr/X11R6/lib
  
  SRC = sxwm.c parser.c utils.c
@@ -51,7 +51,7 @@ diff --git a/amethyst_render.h b/amethyst_render.h
 new file mode 100644
 --- /dev/null
 +++ b/amethyst_render.h
-@@ -0,0 +1,133 @@
+@@ -0,0 +1,171 @@
 +/* Original Amethyst glass palette and pixel renderer, independent of X11. */
 +#ifndef AMETHYST_RENDER_H
 +#define AMETHYST_RENDER_H
@@ -104,6 +104,44 @@ new file mode 100644
 +        if (r.w) return r.x-7;
 +    }
 +    return w-8;
++}
++/* Xlib returns CARDINAL/32 entries as native longs, including on amd64.
++ * Reject truncated or oversized records before multiplying the dimensions. */
++#define TB_ICON 16
++static const unsigned long *tb_best_icon(const unsigned long *data, size_t count,
++                                         int *width, int *height)
++{
++    const unsigned long *best = NULL;
++    int score = 10000;
++    while (count >= 2) {
++        unsigned long w = data[0], h = data[1];
++        data += 2;
++        count -= 2;
++        if (!w || !h || w > 2048 || h > 2048 || w > count/h) break;
++        int size = (int)(w > h ? w : h);
++        int cost = size >= TB_ICON ? size-TB_ICON : 2048+TB_ICON-size;
++        if (cost < score) {
++            best = data;
++            *width = (int)w;
++            *height = (int)h;
++            score = cost;
++        }
++        data += w*h;
++        count -= w*h;
++    }
++    return best;
++}
++
++/* Source is straight ARGB, destination is premultiplied glass. */
++static uint32_t tb_over_icon(uint32_t src, uint32_t dst)
++{
++    unsigned a = src >> 24, inv = 255-a;
++    uint32_t result = (a+((dst>>24)*inv+127)/255)<<24;
++    for (int shift=0; shift<24; shift+=8) {
++        unsigned channel = ((src>>shift)&255)*a + ((dst>>shift)&255)*inv;
++        result |= ((channel+127)/255)<<shift;
++    }
++    return result;
 +}
 +static int tb_round_out(int x, int y, int w, int h, int r)
 +{
@@ -189,7 +227,7 @@ diff --git a/titlebar.h b/titlebar.h
 new file mode 100644
 --- /dev/null
 +++ b/titlebar.h
-@@ -0,0 +1,477 @@
+@@ -0,0 +1,577 @@
 +/* Amethyst window decorations. Included once by sxwm.c. */
 +#include <X11/extensions/shape.h>
 +#include <X11/extensions/Xrender.h>
@@ -197,6 +235,7 @@ new file mode 100644
 +#include <X11/cursorfont.h>
 +#include <X11/Xatom.h>
 +#include <X11/Xutil.h>
++#include <gdk-pixbuf/gdk-pixbuf.h>
 +#include "amethyst_render.h"
 +
 +#define TB_MAX 128
@@ -217,6 +256,8 @@ new file mode 100644
 +    int x, y, w, h, dw, dh, active, hover, pressed, draw_hover, draw_pressed, draw_max;
 +    int drag, drag_x, drag_y, start_x, start_y, start_w, start_h;
 +    unsigned long name_hash;
++    Bool icon_loaded, has_icon;
++    uint32_t icon[TB_ICON][TB_ICON];
 +} Bar;
 +static Bar bars[TB_MAX];
 +static XVisualInfo tb_vi;
@@ -226,7 +267,7 @@ new file mode 100644
 +static XftFont *tb_font;
 +static XftColor tb_ink, tb_shadow;
 +static Bool tb_colors;
-+static Atom tb_name_atom, tb_utf8_atom, tb_state_atom, tb_hidden_atom, tb_change_state_atom;
++static Atom tb_icon_atom, tb_name_atom, tb_utf8_atom, tb_state_atom, tb_hidden_atom, tb_change_state_atom;
 +static Cursor tb_cursors[5];
 +
 +static Client *tb_client(Window w)
@@ -275,6 +316,7 @@ new file mode 100644
 +        if (XftColorAllocValue(dpy,tb_visual,tb_cmap,&shade,&tb_shadow)) tb_colors = True;
 +        else XftColorFree(dpy,tb_visual,tb_cmap,&tb_ink);
 +    }
++    tb_icon_atom = XInternAtom(dpy,"_NET_WM_ICON",False);
 +    tb_name_atom = XInternAtom(dpy,"_NET_WM_NAME",False);
 +    tb_utf8_atom = XInternAtom(dpy,"UTF8_STRING",False);
 +    tb_state_atom = XInternAtom(dpy,"_NET_WM_STATE",False);
@@ -318,13 +360,95 @@ new file mode 100644
 +    /* Clip the frame window to its visible ring so input reaches the client. */
 +    XShapeCombineRectangles(dpy,b->bar,ShapeBounding,0,0,rects,n,ShapeSet,Unsorted);
 +}
++/* Most X11 clients supply _NET_WM_ICON. Cache only the title-sized copy.
++ * Prefer matching Heritage artwork for clients without a window icon. */
++static GdkPixbuf *tb_class_icon(Window win)
++{
++    XClassHint hint = {0};
++    if (!XGetClassHint(dpy,win,&hint)) return NULL;
++    GdkPixbuf *icon = NULL;
++    const char *names[] = {hint.res_class,hint.res_name};
++    for (int i=0; i<2 && !icon; i++) {
++        if (!names[i] || !*names[i] || strchr(names[i],'/') || strlen(names[i])>128) continue;
++        char *key = g_ascii_strdown(names[i],-1);
++        const char *id = key;
++        if (!strcmp(key,"st-256color") || !strcmp(key,"stterm")) id="st";
++        else if (!strcmp(key,"heritage-shell")) id="gear";
++        else if (g_str_has_prefix(key,"gimp-")) id="gimp";
++        else if (!strcmp(key,"chromium-browser")) id="chromium";
++        else if (!strcmp(key,"xfwrite")) id="xfw";
++        else if (!strcmp(key,"xfimage")) id="xfi";
++        const char *ext[]={"png","svg"};
++        for (int j=0; j<2 && !icon; j++) {
++            char *path=g_strdup_printf("%s/.local/share/heritage/icons/%s.%s",g_get_home_dir(),id,ext[j]);
++            icon=gdk_pixbuf_new_from_file_at_scale(path,TB_ICON,TB_ICON,TRUE,NULL);
++            g_free(path);
++        }
++        if (!icon) {
++            char *path=g_strdup_printf("/usr/share/pixmaps/%s.png",id);
++            icon=gdk_pixbuf_new_from_file_at_scale(path,TB_ICON,TB_ICON,TRUE,NULL);
++            g_free(path);
++        }
++        g_free(key);
++    }
++    if (hint.res_class) XFree(hint.res_class);
++    if (hint.res_name) XFree(hint.res_name);
++    return icon;
++}
++static void tb_load_icon(Bar *b)
++{
++    Atom type;
++    int format, w=0, h=0;
++    unsigned long count,after;
++    unsigned char *raw=NULL;
++    GdkPixbuf *icon=NULL;
++    b->icon_loaded=True;
++    b->has_icon=False;
++    memset(b->icon,0,sizeof(b->icon));
++    if (XGetWindowProperty(dpy,b->win,tb_icon_atom,0,1024*1024,False,XA_CARDINAL,
++            &type,&format,&count,&after,&raw)==Success && type==XA_CARDINAL && format==32) {
++        const unsigned long *pixels=tb_best_icon((unsigned long *)raw,count,&w,&h);
++        if (pixels) {
++            GdkPixbuf *src=gdk_pixbuf_new(GDK_COLORSPACE_RGB,TRUE,8,w,h);
++            if (src) {
++                for (int y=0;y<h;y++) {
++                    guchar *row=gdk_pixbuf_get_pixels(src)+y*gdk_pixbuf_get_rowstride(src);
++                    for (int x=0;x<w;x++) {
++                        uint32_t p=(uint32_t)pixels[y*w+x];
++                        row[4*x]=p>>16; row[4*x+1]=p>>8; row[4*x+2]=p; row[4*x+3]=p>>24;
++                    }
++                }
++                int longest=w>h?w:h;
++                icon=gdk_pixbuf_scale_simple(src,MAX(1,w*TB_ICON/longest),
++                    MAX(1,h*TB_ICON/longest),GDK_INTERP_BILINEAR);
++                g_object_unref(src);
++            }
++        }
++    }
++    if (raw) XFree(raw);
++    if (!icon) icon=tb_class_icon(b->win);
++    if (!icon) return;
++    w=gdk_pixbuf_get_width(icon); h=gdk_pixbuf_get_height(icon);
++    int channels=gdk_pixbuf_get_n_channels(icon);
++    if (w<=TB_ICON && h<=TB_ICON) {
++        for (int y=0;y<h;y++) {
++            const guchar *p=gdk_pixbuf_read_pixels(icon)+y*gdk_pixbuf_get_rowstride(icon);
++            for (int x=0;x<w;x++,p+=channels) {
++                unsigned a=channels==4?p[3]:255;
++                b->icon[y+(TB_ICON-h)/2][x+(TB_ICON-w)/2]=(a<<24)|(p[0]<<16)|(p[1]<<8)|p[2];
++                if (a) b->has_icon=True;
++            }
++        }
++    }
++    g_object_unref(icon);
++}
 +static void tb_draw(Client *c, Bar *b, int w, int h)
 +{
 +    int on = workspaces[ws_cur].focused == c;
 +    char *name = tb_name(c->win);
 +    unsigned long sum = 5381;
 +    for (char *p = name; p && *p; p++) sum = sum*33+(unsigned char)*p;
-+    if (b->pix && b->dw == w && b->dh == h && b->active == on &&
++    if (b->icon_loaded && b->pix && b->dw == w && b->dh == h && b->active == on &&
 +        b->name_hash == sum && b->draw_hover == b->hover &&
 +        b->draw_pressed == b->pressed && b->draw_max == b->maximized) {
 +        if (name) XFree(name);
@@ -349,18 +473,29 @@ new file mode 100644
 +            XPutPixel(im,x++,y,p);
 +        }
 +    }
++    if (!b->icon_loaded) tb_load_icon(b);
++    int left=12;
++    if (b->has_icon && tb_title_end(w)>=left+TB_ICON+6) {
++        for (int y=0;y<TB_ICON;y++) for (int x=0;x<TB_ICON;x++) {
++            int dx=left+x, dy=(TB_H-TB_ICON)/2+y;
++            uint32_t dst=(uint32_t)XGetPixel(im,dx,dy);
++            uint32_t src=tb_over_icon(b->icon[y][x],dst);
++            XPutPixel(im,dx,dy,tb_alpha?src:src&0xffffff);
++        }
++        left+=TB_ICON+6;
++    }
 +    XPutImage(dpy,pix,gc,im,0,0,0,0,w,h);
 +    XDestroyImage(im);
 +    XFreeGC(dpy,gc);
-+    int title_w = tb_title_end(w)-12;
++    int title_w = tb_title_end(w)-left;
 +    if (name && *name && tb_font && tb_colors && title_w > 0) {
 +        XftDraw *xd = XftDrawCreate(dpy,pix,tb_visual,tb_cmap);
 +        if (xd) {
-+            XRectangle clip = {12,2,title_w,TB_H-3};
++            XRectangle clip = {left,2,title_w,TB_H-3};
 +            int line = (TB_H-tb_font->ascent-tb_font->descent)/2+tb_font->ascent;
 +            XftDrawSetClipRectangles(xd,0,0,&clip,1);
-+            XftDrawStringUtf8(xd,&tb_shadow,tb_font,13,line+1,(FcChar8*)name,(int)strlen(name));
-+            XftDrawStringUtf8(xd,&tb_ink,tb_font,12,line,(FcChar8*)name,(int)strlen(name));
++            XftDrawStringUtf8(xd,&tb_shadow,tb_font,left+1,line+1,(FcChar8*)name,(int)strlen(name));
++            XftDrawStringUtf8(xd,&tb_ink,tb_font,left,line,(FcChar8*)name,(int)strlen(name));
 +            XftDrawDestroy(xd);
 +        }
 +    }
@@ -608,6 +743,9 @@ new file mode 100644
 +        }
 +    }
 +    Bar *b=tb_find(ev->xany.window);
++    if (b && ev->type==PropertyNotify && b->win==ev->xproperty.window &&
++        (ev->xproperty.atom==tb_icon_atom || ev->xproperty.atom==XA_WM_CLASS))
++        b->icon_loaded=False;
 +    if (!b || ev->xany.window!=b->bar) return False;
 +    Client *c=tb_client(b->win);
 +    if (!c) return True;

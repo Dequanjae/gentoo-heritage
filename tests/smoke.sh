@@ -71,6 +71,8 @@ xdotool windowmove "$term" 383 48
 xdotool type --window "$term" 'ls -1 shell/'
 xdotool key --window "$term" Return
 sleep .4
+cc -std=c99 -Wall -Wextra tests/frame-icon.c -lX11 -o "$HOME/frame-icon"
+"$HOME/frame-icon" "$term"
 heritage-shell settings
 sleep 2
 kill -0 "$session"

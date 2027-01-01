@@ -55,6 +55,15 @@ static void preview(const char *path)
 }
 int main(int argc,char **argv)
 {
+    int iw=0,ih=0;
+    unsigned long icons[2+1+2+16*16]={1,1,0xff112233,16,16,0xffabcdef};
+    assert(tb_best_icon(icons,261,&iw,&ih)==icons+5 && iw==16 && ih==16);
+    assert(tb_best_icon(icons,260,&iw,&ih)==icons+2);
+    icons[0]=~0UL;
+    assert(!tb_best_icon(icons,261,&iw,&ih));
+    assert(tb_over_icon(0x00ffffff,0x70404040)==0x70404040);
+    assert(tb_over_icon(0xffcc7711,0x70404040)==0xffcc7711);
+    assert(tb_over_icon(0x80ff0000,0xff000000)==0xff800000);
     int sizes[]={17,26,42,84,85,113,114,220,640};
     for(unsigned i=0;i<sizeof(sizes)/sizeof(sizes[0]);i++) check_size(sizes[i],80);
     assert(tb_title_end(640)>12);

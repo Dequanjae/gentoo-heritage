@@ -8,8 +8,8 @@ patch="$here/patches/vista-titlebars.patch"
 for command in git make cc pkg-config; do
     command -v "$command" >/dev/null || { echo "Missing $command" >&2; exit 1; }
 done
-pkg-config --exists x11 xext xft xrender xinerama xcursor ||
-    { echo "Missing X11 development libraries; see README.md." >&2; exit 1; }
+pkg-config --exists x11 xext xft xrender xinerama xcursor gdk-pixbuf-2.0 ||
+    { echo "Missing GdkPixbuf or X11 development libraries; see README.md." >&2; exit 1; }
 if [ ! -e "$src" ]; then
     mkdir -p "$(dirname "$src")"
     git clone https://github.com/uint23/sxwm.git "$src"
