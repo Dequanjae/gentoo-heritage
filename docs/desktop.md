@@ -1,6 +1,6 @@
 # Desktop guide
 
-*Captured at 1280 × 800 by the [Xvfb session test](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53208513028) on [385183f](https://github.com/Dequanjae/gentoo-heritage/commit/385183f0b90af654e2403b1f43995f8ff48efd3a). This capture uses XRender. The test account is named runner. The network message is a test notification. Your profile, wallpaper, available applications and icons will vary.*
+*Captured at 1280 × 800 by the [Xvfb session test](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53212665026) on [10f5bb5](https://github.com/Dequanjae/gentoo-heritage/commit/10f5bb5e9f40804c3144476777cb63b2566d5e76). This capture uses XRender. The test account is named runner. The network message is a test notification. Your profile, wallpaper, available applications and icons will vary.*
 
 ## Using the Clay launcher
 
@@ -45,8 +45,8 @@ The GLX configuration repaints the full frame to avoid stale pixels behind the g
 
 The [C sources](../shell) build with `bash install.sh build shell`. The window manager is built separately by `bash install.sh build sxwm` from SXWM revision `f121814` with the included Vista titlebar patch. Run `bash install.sh check` as a regular user for the installer, renderer and recovery tests.
 
-- [Ubuntu/Xvfb](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53208513028) compiled both programs, launched the session and tested the launcher with mouse and keyboard input, checked the rendered panel contrast on XRender and software GLX, and exercised notifications and settings.
-- [Gentoo OpenRC](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53208512975) resolved core with the dummy X driver. The NVIDIA check only exercises the package planner. Physical GPU operation, suspend and EFISTUB boot still require hardware testing.
+- [Ubuntu/Xvfb](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53212665026) compiled both programs, launched the session and tested the launcher with mouse and keyboard input, checked the rendered panel contrast on XRender and software GLX, and exercised notifications and settings.
+- [Gentoo OpenRC](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53212665051) resolved core with the dummy X driver. The NVIDIA check only exercises the package planner. Physical GPU operation, suspend and EFISTUB boot still require hardware testing.
 
 ## Assets and credits
 
