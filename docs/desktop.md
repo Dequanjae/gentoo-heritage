@@ -1,0 +1,55 @@
+# Desktop guide
+
+*Captured at 1280 × 800 by the [Xvfb session test](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53174975047) on [f4b85c5](https://github.com/Dequanjae/gentoo-heritage/commit/f4b85c5efb31af3c4986edef244807a24f85e459). This capture uses XRender. The test account is named runner. The network message is a test notification. Your profile, wallpaper, available applications and icons will vary.*
+
+## Using the Clay launcher
+
+Xlib creates the windows and handles input. Clay computes control positions, Cairo draws the glass and icons, and Pango measures and renders the text. The shell uses the same rectangles for painting and hit testing. The Clay header ships with the source.
+
+GLib runs the event loop, GIO provides D-Bus and application discovery, and the standalone GdkPixbuf library decodes images. The build checks the shell linkage in CI and rejects GTK and GDK. Independent programs such as GIMP, LXAppearance and the optional LightDM GTK greeter can still install GTK. Leave those groups out if you want a minimal setup. Existing system libraries and user themes are left in place.
+
+Type to search. Use Ctrl+A to select all, Shift+arrows to extend the selection and Ctrl+V to paste plain UTF-8 text up to 1 KiB. Move through results with the arrow keys, Page Up, Page Down or the scroll wheel. Tab and Shift+Tab cycle through shortcuts and controls. Enter activates the selection and Escape closes the launcher. These custom controls lack individual screen reader roles. The shell uses the first Xinerama screen, requires an ARGB visual and uses pixel dimensions without automatic HiDPI scaling.
+
+The GLX configuration repaints the full frame to avoid stale pixels behind the glass. This can increase GPU work. XRender is also available.
+
+## Desktop features
+
+- SXWM shows a 16 px icon beside each window title when space permits. It follows changes to `_NET_WM_ICON` and falls back to matching Heritage or system artwork. Frames without a match keep the original text alignment.
+- Picom blurs the backdrop using Dual Kawase on GLX or Gaussian blur on XRender. The launcher and orb use shaped edges.
+- The glass launcher has a raised silver avatar, classic icon artwork and a compact favorites list. Shortcuts for optional apps stay visible. Launching a missing app displays a message.
+- Click the clock to open the six-category Control centre. Choose Appearance to change the slideshow interval or Notifications & Larry to silence pop-ups. Click a compact notification to open Larry’s full inbox.
+- One resident C process, `heritage-shell`, runs the dock, desktop shortcuts, searchable launcher, settings, power controls, notification inbox and wallpaper rotation.
+- X11 client-list changes trigger task refreshes. Clock, battery, network status and wallpaper use timers. Python 3 handles installation and rollback.
+- The installer checks Portage dependencies before compiling. It offers scoped XFE and FOX fixes, requests approval for licenses and separates optional applications from the core desktop.
+- The installer builds both native binaries under your user account, backs up managed files and prints a rollback command.
+
+## Using Heritage
+
+| Shortcut | Action |
+| --- | --- |
+| Super + D | Open or close the profile launcher |
+| Super + E | Browse files in XFE |
+| Super + Enter | Open st |
+| Super + B | Open the browser |
+| Super + R | Run a command with Rofi |
+| Super + L | Lock with i3lock |
+| Super + Shift + E | End the SXWM session immediately. Save your work first |
+
+- **Profile** — Set your display name and avatar in `~/.config/heritage/profile.ini` or supply `~/.face`.
+- **Wallpapers** — Add images to `~/Pictures/Wallpapers`. The slideshow starts with Geese0.webp when available, then rotates every ten minutes by default. Bundled wallpapers live in `~/.local/share/heritage/Wallpaper`.
+- **Larry** — Click his face for unread messages. Pin up to three visible shortcuts, silence pop-ups in Settings, or right-click the dock for Ask Larry. The inbox holds up to 80 messages in memory. Avoid competing notification daemons.
+- **Power** — Suspend, restart and shutdown require login1 authorization, typically through elogind on OpenRC.
+- **Custom keybindings** — If you preserved an older `~/.config/sxwmrc`, update Super+D to run `$HOME/.local/bin/heritage-shell menu` and Super+B to run `heritage-browser`.
+
+## Build and verification
+
+The [C sources](https://github.com/Dequanjae/gentoo-heritage/tree/main/shell) build with `bash install.sh build shell`. The window manager is built separately by `bash install.sh build sxwm` from SXWM revision `f121814` with the included Vista titlebar patch. Run `bash install.sh check` as a regular user for the installer, renderer and recovery tests.
+
+- [Ubuntu/Xvfb](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53174975047) compiled both programs, launched the session and tested the launcher with mouse and keyboard input, checked the rendered panel contrast on XRender and software GLX, and exercised notifications and settings.
+- [Gentoo OpenRC](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53173418661) resolved core with the dummy X driver. The stock repository lacked Steam. The NVIDIA probe hit the expected kernel exclusion on a kernel-free stage. Physical GPU operation, suspend and EFISTUB boot still require hardware testing.
+
+## Assets and credits
+
+This repository contains personal wallpapers, icons and cursors. Keep it private unless you have reviewed their redistribution rights. The [bundled HTML preview](../preview/index.html) is an older layout illustration. The [README screenshot](../README.md) comes from a running session.
+
+The patch derives from the supplied Vista SXWM project. Preview icons include [KDE Breeze artwork](https://invent.kde.org/frameworks/breeze-icons) by Uri Herrera and contributors, LGPL-3.0-or-later. Third-party materials retain their original licenses.

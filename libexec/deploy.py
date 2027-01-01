@@ -22,7 +22,7 @@ def paths(xinit=False,binary=Path("build/sxwm/sxwm")):
                     target=Path('.config/heritage/profile.ini')
                     if not (HOME/target).exists(): yield f,target
                 else: yield f,dst/f.relative_to(src)
-    if xinit: yield Path('xinitrc'),Path('.xinitrc')
+    if xinit: yield Path('config/session/xinitrc'),Path('.xinitrc')
 
 def dest(rel):
     if rel.is_absolute() or '..' in rel.parts: raise ValueError(rel)
@@ -95,7 +95,7 @@ def install(xinit,binary,shell=Path("build/heritage-shell")):
     except BaseException:
         restore(backup)
         raise
-    print('Installed Gentoo Heritage. Roll back with: bash rollback.sh', __import__('shlex').quote(str(backup)))
+    print('Installed Gentoo Heritage. Roll back with: bash install.sh rollback', __import__('shlex').quote(str(backup)))
 
 if __name__=='__main__':
     if not os.getuid(): raise SystemExit('Use your desktop account')

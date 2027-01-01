@@ -1,8 +1,0 @@
-#!/bin/bash
-set -eu
-cd "$(dirname "$0")"
-case ${1:-} in
- steam) exec bash dependencies.install gaming;;
- fetch|appearance) exec bash dependencies.install "$1";;
- *) echo 'Choose steam, fetch or appearance.';exit 64;;
-esac

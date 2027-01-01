@@ -2,7 +2,7 @@
 set -euo pipefail
 export HOME=$(mktemp -d)
 export PATH="$HOME/.local/bin:$PATH"
-python3 deploy.py
+python3 libexec/deploy.py
 timeout 60s dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' bash -eu <<'RUN'
 export HERITAGE_PICOM=${HERITAGE_PICOM:-picom-xrender}
 heritage-session &

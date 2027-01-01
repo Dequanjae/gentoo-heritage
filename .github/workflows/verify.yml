@@ -18,12 +18,23 @@ jobs:
         run: |
           export PATH=/usr/bin:/bin
           bash install.sh check
-          bash build-shell.sh
+          bash install.sh build shell
           ldd build/heritage-shell | tee /tmp/shell-deps
           if grep -E "lib(gtk|gdk)[-.]" /tmp/shell-deps; then exit 1; fi
-          bash build-sxwm.sh
+          bash install.sh build sxwm
           bash tests/smoke.sh
           LIBGL_ALWAYS_SOFTWARE=1 HERITAGE_PICOM=picom bash tests/smoke.sh
+      - name: Deploy and restore from the interactive menu in a temporary home
+        run: |
+          export HOME="$(mktemp -d)"
+          printf '3\ny\n' | bash install.sh
+          test -x "$HOME/.local/bin/heritage-shell"
+          test -x "$HOME/.local/bin/heritage-sxwm"
+          cmp config/session/xinitrc "$HOME/.xinitrc"
+          printf '10\n1\ny\n' | bash install.sh
+          test ! -e "$HOME/.local/bin/heritage-shell"
+          test ! -e "$HOME/.local/bin/heritage-sxwm"
+          test ! -e "$HOME/.xinitrc"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -14,7 +14,7 @@ awk '/^diff --git a\/amethyst_render\.h / {inside=1;next}
     "$here/patches/vista-titlebars.patch" > "$tmp/amethyst_render.h"
 cc -std=c99 -pedantic -Wall -Wextra -Werror -O2 -I"$tmp" "$here/tests/render-test.c" -o "$tmp/renderer-test"
 if [ "$#" = 1 ]; then "$tmp/renderer-test" "$1"; else "$tmp/renderer-test"; fi
-for file in rollback.sh build-sxwm.sh xinitrc bin/heritage-terminal; do
+for file in config/session/xinitrc bin/heritage-terminal; do
     sh -n "$here/$file"
 done
 echo "Patch syntax, renderer, and shell syntax checks passed."

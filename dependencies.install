@@ -1,5 +1,0 @@
-#!/bin/bash
-set -eu
-cd "$(dirname "$0")"
-if [[ ${1:-} == plan ]];then shift;exec python3 installer.py plan "${1:-complete}";fi
-exec python3 installer.py system "$@"

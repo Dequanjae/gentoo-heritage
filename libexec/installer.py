@@ -401,9 +401,14 @@ def main():
     parser.add_argument('mode',choices=MODES,nargs='?',default='core')
     parser.add_argument('--browser',choices=BROWSERS,default='none')
     parser.add_argument('--with-core',action='store_true')
+    parser.add_argument('--add', action='append', default=[], choices=list(GROUPS),
+                        help='Include another package group. May be repeated.')
     args=parser.parse_args()
     jobs=selection(args.mode,args.browser)
-    if args.with_core:jobs={'core':GROUPS['core'],**jobs}
+    for extra in args.add:
+        jobs.update(selection(extra,'none'))
+    if args.with_core or 'core' in jobs:
+        jobs={'core':GROUPS['core'],**jobs}
     if not jobs:parser.error('Choose --browser firefox|chrome|vivaldi|flatpak for browser mode')
     if args.command=='plan':
         for name,atoms in jobs.items():print(*atoms)

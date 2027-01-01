@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 from types import SimpleNamespace
 
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'libexec'))
 import installer as i
 
 MASK="""!!! All ebuilds that could satisfy "x11-misc/xfe" have been masked.
