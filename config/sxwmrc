@@ -23,7 +23,7 @@ bind : mod + d : "python3 $HOME/.local/share/heritage/shell/menu.py"
 bind : mod + r : "rofi -config $HOME/.local/share/heritage/rofi/config.rasi -show run"
 bind : mod + e : "xfe"
 bind : mod + Return : "$HOME/.local/bin/heritage-terminal"
-bind : mod + b : "chromium"
+bind : mod + b : "heritage-browser"
 bind : mod + l : "i3lock -c 101010"
 call : alt + F4 : close_window
 call : alt + Tab : focus_next

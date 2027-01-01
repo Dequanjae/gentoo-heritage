@@ -10,52 +10,69 @@ Experimental X11 desktop for Gentoo. The window manager is [SXWM](https://github
 
 This repository tracks the entire personal folder, including your wallpapers, icon crops and converted cursors. Keep the repository private. Open Preview.html locally after extracting the complete ZIP. Click the orb for search, the clock for wallpaper settings, or Larry for help. Double-click desktop folders. The preview uses a sample profile and simulated windows. Native apps and power commands do not run in the browser. The image above is a layout illustration with launcher and help open. The installed profile uses ~/.face or your profile.ini avatar and falls back to the Gentoo logo. Only expanded Larry uses the full cow. For a real session screenshot, check the session-test artifact after a successful GitHub Actions run.
 
-## Push to your own private GitHub repository
+## Development installer
 
-Create an empty private repository named gentoo-heritage. Extract the ZIP and run these commands from the directory containing this README. Replace YOURNAME with your GitHub username. Include hidden files, especially .github/workflows. The following uses your configured GitHub authentication.
+Branch `dev/installer-reliability`. Test from a regular account in a **user-owned checkout**. Keep your working TTY, existing login and previous branch. Do not run a second install during an active emerge. Reaching Portage's confirmation prompt only establishes that a plan resolved.
 
-```bash
-git init -b main
-git add .
-git ls-files personal/Wallpaper
-git commit -m "Add Gentoo Heritage with personal theme assets"
-git remote add origin https://github.com/YOURNAME/gentoo-heritage.git
-git push -u origin main
-```
-
-Use your normal authenticated Git method when cloning from the chroot. Do not put credentials in the repository or in the URL. For HTTPS, use a short-lived, read-only token scoped to this repository at Git's password prompt.
-
-## Install from the Gentoo chroot
-
-Use the target chroot as root after selecting a desktop-capable X11 profile, syncing Portage, configuring graphics and input drivers, mounting the user's home, and creating a regular account. DNS, time, certificates, /proc and /dev need to work. Check space and Portage's proposed USE flags, licenses, keyword changes and build time. The scripts do not edit Portage policy, networking, boot settings or init services.
+### On an already booted Gentoo machine
 
 ```bash
-emerge --ask dev-vcs/git
-cd /root
-git clone https://github.com/YOURNAME/gentoo-heritage.git
+git clone -b dev/installer-reliability https://github.com/Dequanjae/gentoo-heritage.git
 cd gentoo-heritage
-bash install.sh system plan
-bash chroot.install YOUR_LINUX_USERNAME
+sudo bash install.sh preflight core
+bash install.sh
 ```
 
-The last command asks Portage to install the core and apps, then uses runuser to stage sources in a new user-owned directory under ~/.local/src and build the patched binary as that user. It prints the path and the rollback directory. An existing ~/.xinitrc is preserved. The SXWM config at ~/.config/sxwmrc is backed up and replaced. A failed build stops before deployment. If installing just the core, use `bash chroot.install YOUR_LINUX_USERNAME core`. Add the apps later as root with `bash install.sh system apps`. Chromium can take a long time to build.
+For an existing checkout switch branches instead. If Git is missing, install dev-vcs/git first. The interactive wizard invokes sudo or doas only for system packages. It asks before new configuration, uses Portage confirmation prompts, compiles the pinned SXWM patch as your user and offers to create a missing .xinitrc. Select core and none to minimize dependencies. It never activates a display manager. If you lack sudo and doas, run the system command separately as root, then user setup as yourself.
 
-Finish the Gentoo installation normally. Do not start X in the chroot. After booting, log in as your user on a free TTY. Start the system D-Bus service and ensure your seat and Xorg work on your chosen init system.
+### Non-wizard commands
 
 ```bash
+bash install.sh plan complete --browser firefox
+sudo bash install.sh preflight complete --browser firefox
+sudo bash install.sh system core
+bash install.sh user
 ~/.local/bin/heritage-doctor
 startx "$HOME/.local/bin/heritage-session"
 ```
 
-Plain `startx` also works when Heritage installed your .xinitrc. For GPUs that have trouble with GLX try `HERITAGE_PICOM=picom-xrender startx "$HOME/.local/bin/heritage-session"`. Inspect ~/.local/state/heritage/session.log and Xorg's log if startup fails.
+Start X only after boot, from an available TTY. For compatibility try `HERITAGE_PICOM=picom-xrender startx "$HOME/.local/bin/heritage-session"`. Use `bash install.sh user --xinitrc` to explicitly replace and back up .xinitrc. Otherwise it is left alone.
 
-## Other installation paths
+The plan command lists direct atoms. Preflight reads the system and runs pretend resolution, including a temporary configuration trial. It writes a diagnostic log but does not apply settings or install packages. A successful trial can depend on approving the displayed changes. The system command repeats preflight and resolves the actual configuration again after decisions. The full Portage plan is in the log. Review the real emerge prompt before each merge.
 
-* Root can run `bash install.sh system` separately. From a writable copy as the desktop user, run `bash install.sh user`. Add `--xinitrc` only if you want to back up and replace the current .xinitrc. A user reinstall includes the tracked personal pack. Rebuild from a fresh clone when upgrading a changed patch.
-* As root, `bash login.install --theme` asks Portage for LightDM and the GTK greeter and installs an X session entry, theme and greeter drop-in. Omitting --theme registers the session without the greeter theme. This optional step writes system files. Review any existing paths in login.install first. It does not activate a display manager. Keep your current login until the session works. Use the LightDM GTK greeter if you choose to enable it.
-* As root, `bash optional.install fetch` requests app-misc/fetch from an already configured GURU repository. See [areofyl/fetch](https://github.com/areofyl/fetch) for upstream requirements. The st shortcut runs fetch -l gentoo when the Portage package is present. Exit fetch to reach the interactive shell. `bash optional.install steam` requests games-util/steam-launcher from a configured provider. It can be unavailable, masked or require multilib and license review. Neither repository is configured automatically.
-* In your running desktop, optionally run `bash associations.install` as the user to set available XFE, Xfi, Xfw and Ark MIME defaults. This saves existing config MIME lists first. XFE's own file associations may also need editing in its preferences.
-* To restore a user installation, run `bash rollback.sh /absolute/path/to/printed/backup` from a TTY after leaving the session. This overwrites later edits to managed files. It leaves packages, optional login files, MIME changes, logs and source directories alone.
+| Mode | Packages requested by system mode |
+| --- | --- |
+| core | X11, GTK 3, Picom, XFE, st, feh, Rofi, i3lock, shell tools and build dependencies |
+| apps | Ark, GIMP, ARandR, pavucontrol, nm-applet, LXAppearance |
+| gaming | Steam launcher if available in configured repositories |
+| development | CMake, Ninja alternative and GDB |
+| login | LightDM and GTK greeter packages only |
+| complete (alias all) | Core followed by all four optional groups |
+| browser | Only the named browser, e.g. `sudo bash install.sh system browser --browser firefox` |
+| fetch | Optional app-misc/fetch from an already configured provider |
+
+In the wizard each selection includes core. When specifying a group directly it is standalone, unless you add `--with-core`. Browser choices are `none` (default), `firefox` (binary), `chrome`, `vivaldi`, or `flatpak`. Flatpak mode installs the runtime and the wizard offers Chromium via an existing user Flathub remote. For separate system mode run `flatpak install --user flathub org.chromium.Chromium` as your desktop user if you have that remote. None leaves existing browsers usable. Set your HTTPS default to choose between installed browsers. The launcher, dock and Super+B use the same helper with a native browser and Flatpak fallback. Existing optional icons remain in place even without the corresponding programs.
+
+### Portage policy and hardware
+
+- On stable amd64, only the reported XFE and FOX 1.6 testing keyword exceptions and FOX png/truetype settings can be proposed automatically. Exact version license proposals are shown individually. Each requires approval. No global keyword, repository or make.conf edits. Explicitly disabled flags and unsafe file layouts require manual review. Unrecognized Portage messages, package masks, additional USE or keyword changes and third-party repositories require manual action. The parser uses English text and can miss changes on other Portage versions.
+- Dedicated paths are /etc/portage/package.accept_keywords/heritage, package.use/heritage and package.license/heritage. Existing files are copied under /var/backups/gentoo-heritage before changes. An .absent marker means the original did not exist. To revert, inspect the changes and restore only the affected file or remove newly added entries. User rollback never changes system packages or Portage.
+- Preflight reports the profile, architecture, OpenRC and services, display controllers, bound drivers, X/input flags, GPU module, RAM, disk, network probes and existing configs. Hardware and connectivity warnings are advisory, particularly inside a chroot. For the target machine check VIDEO_CARDS=nvidia, INPUT_DEVICES=libinput and x11-drivers/nvidia-drivers X dist-kernel. Review D-Bus, elogind, seat permissions, NetworkManager, audio and Xorg driver setup independently. The installer does not configure services, graphics drivers, kernel, EFI, bootloader or disks. Emerge invocations exclude sys-kernel and sys-boot. Review the plan if those exclusions block a dependency.
+- Logs live under /var/log/gentoo-heritage and ~/.local/state/heritage. Exit 0 means success, 1 a required step failed, 2 incomplete optional stages (also used for invalid CLI usage by argparse). Rerun the same command after resolving the reported problem. A wizard exit 2 can still mean successful core deployment. For individual retries use the failed group, e.g. `sudo bash install.sh system apps`. Logs may contain private paths. Inspect before sharing.
+
+### Recovery and optional features
+
+The build uses a fresh staging directory. The renderer, shell scripts, Python syntax, executable and linked libraries are checked before deployment. The user installer snapshots managed files under ~/.local/state/heritage/backups, verifies each copy and attempts recovery on errors. Run `bash rollback.sh /absolute/path/to/backup` from a TTY, newest first. Review later edits first. The installer keeps existing local assets, profile settings and customized sxwmrc; review proposed replacements in the backup's incoming folder. Merge the heritage-browser keybinding manually if your customized sxwmrc still invokes Chromium. Managed binaries and runtime scripts are updated. System package changes are separate.
+
+After a successful TTY session you may run `sudo bash login.install --theme` to register the optional greeter and session. Backups go under /var/backups/heritage-login.*. Enabling a login manager is always manual. Run `bash associations.install` separately as your desktop user if you want to change MIME defaults.
+
+### Chroot alternative
+
+Inside the mounted target as root, with /proc, /sys, /dev, DNS, home and a regular user ready, use `bash chroot.install USER core` or `bash chroot.install USER all`. This copies sources into the user's ~/.local/src, uses runuser for compilation and preserves an existing .xinitrc. It does not run X in the chroot. Use authenticated Git access for private repositories.
+
+### Validation
+
+Run `bash install.sh check` as a regular user. It uses Portage fixtures and a stand-in binary in disposable directories. The Gentoo workflow tests dependency plans in fresh amd64 OpenRC containers. Optional jobs are advisory. Ubuntu/Xvfb separately exercises the patched session. Neither replaces a real RTX 3060, EFISTUB and OpenRC boot test. Check both workflows on your exact commit before relying on the installer.
 
 ## Desktop
 

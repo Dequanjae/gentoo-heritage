@@ -12,7 +12,7 @@ HERE=Path(__file__).resolve().parent
 ICONS=HERE.parent/'icons'
 HOME=Path.home()
 PREF=HOME/'.config/heritage'
-APPS=[('XFE','system-file-manager','xfe'),('Chromium','chromium','chromium'),
+APPS=[('XFE','system-file-manager','xfe'),('Browser','chromium','heritage-browser'),
       ('GIMP','gimp','gimp'),('st','utilities-terminal','heritage-terminal'),
       ('Ark','ark','ark'),('Steam','steam','steam')]
 def execute(*args):
@@ -122,7 +122,7 @@ class Dock:
         overlay.add_overlay(orb)
         slab.pack_start(Gtk.Label(width_chars=1),False,False,26)
         for title,fallback,cmd in APPS:
-            slab.pack_start(button(art(title.lower(),fallback),title,lambda a=cmd:execute(a)),False,False,0)
+            slab.pack_start(button(art('chromium' if cmd=='heritage-browser' else title.lower(),fallback),title,lambda a=cmd:execute(a)),False,False,0)
         self.tasks=Gtk.Box(spacing=2)
         slab.pack_start(self.tasks,True,True,6)
         self.net=Gtk.Image()

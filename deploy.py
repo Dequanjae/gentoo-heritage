@@ -1,13 +1,14 @@
 """Deploy a user-owned session, restoring the previous version on failure."""
 from pathlib import Path
-import os, shutil, tempfile, json, time, argparse
+import hashlib, os, shutil, tempfile, json, time, argparse
 HOME = Path.home().resolve()
 STATE = HOME/'.local/state/heritage/backups'
 BASE = Path('.local/share/heritage')
 
-def paths(xinit=False):
-    yield Path('build/sxwm/sxwm'), Path('.local/bin/heritage-sxwm')
+def paths(xinit=False,binary=Path("build/sxwm/sxwm")):
+    yield binary, Path('.local/bin/heritage-sxwm')
     for src in Path('bin').iterdir():
+        if src.name=="__pycache__": continue
         yield src, Path('.local/bin')/src.name
     yield Path('config/sxwmrc'), Path('.config/sxwmrc')
     for src, dst in [('config/sxwm/heritage',BASE/'shell'), ('config/themes',Path('.themes')),
@@ -42,36 +43,60 @@ def restore(backup):
         if had: copy(backup/'files'/name,target)
         else: target.unlink(missing_ok=True)
 
-def install(xinit):
-    plan=list(paths(xinit))
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+def install(xinit,binary):
+    # Record only files that were actually installed. A local customization
+    # stays active and the new upstream version is stored in the backup.
+    registry=Path('.local/state/heritage/installed.json')
+    old=json.loads(dest(registry).read_text()) if dest(registry).exists() else {}
+    # v3 predates the registry. Upgrade its exact stock keybinding only.
+    old.setdefault('.config/sxwmrc','dd2901b774c6e6bb8b2eb57b9b5fe065f2a5ab6cb19d26e01f3bae924948c99d')
+    records=dict(old)
+    plan=list(paths(xinit,binary))
     if not os.access(plan[0][0],os.X_OK): raise SystemExit('Build SXWM first')
-    backup=STATE/(time.strftime('%Y%m%d-%H%M%S')+'-'+str(os.getpid()))
-    backup.mkdir(parents=True, mode=0o700)
+    STATE.mkdir(parents=True,mode=0o700,exist_ok=True)
+    backup=Path(tempfile.mkdtemp(prefix=time.strftime('%Y%m%d-%H%M%S-'),dir=STATE))
     log=[]
+    active=[]
     for src,rel in plan:
         if src.is_symlink() or not src.is_file(): raise ValueError(src)
         target=dest(rel)
         if target.is_dir(): raise IsADirectoryError(target)
         had=target.exists() or target.is_symlink()
+        if had and (rel.parts[0] != '.local' or (BASE in rel.parents and (BASE/'shell' not in rel.parents or rel.suffix=='.css'))):
+            if rel.name!='.xinitrc' and (target.is_symlink() or digest(target) not in (old.get(str(rel)),digest(src))):
+                copy(src,backup/'incoming'/rel)
+                print('Preserved local',rel,'— review',backup/'incoming'/rel)
+                continue
+        active.append((src,rel))
+        records[str(rel)]=digest(src)
         if had: copy(target,backup/'files'/rel)
         log.append([str(rel),had])
+    if dest(registry).exists(): copy(dest(registry),backup/'files'/registry)
+    log.append([str(registry),dest(registry).exists()])
+    (backup/'new-state.json').write_text(json.dumps(records,indent=2))
+    active.append((backup/'new-state.json',registry))
     (backup/'manifest.json').write_text(json.dumps(log,indent=2))
     try:
-        for src,rel in plan:
+        for src,rel in active:
             target=dest(rel)
             copy(src,target)
             if rel.parent==Path('.local/bin') or rel.name in ('.xinitrc','wallpaper.sh'):
                 target.chmod(0o755)
+            if digest(target)!=digest(src):raise IOError(f'Copy verification failed for {rel}')
     except BaseException:
         restore(backup)
         raise
-    print('Installed Gentoo Heritage. Rollback directory:',backup)
+    print('Installed Gentoo Heritage. Roll back with: bash rollback.sh', __import__('shlex').quote(str(backup)))
 
 if __name__=='__main__':
     if not os.getuid(): raise SystemExit('Use your desktop account')
     parser=argparse.ArgumentParser()
     parser.add_argument('--xinitrc',action='store_true')
     parser.add_argument('--restore',type=Path)
+    parser.add_argument('--binary',type=Path,default=Path('build/sxwm/sxwm'))
     args=parser.parse_args()
     if args.restore: restore(args.restore)
-    else: install(args.xinitrc)
+    else: install(args.xinitrc,args.binary)

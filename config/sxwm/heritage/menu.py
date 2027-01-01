@@ -18,7 +18,7 @@ CANDIDATES = {
     "appearance": ("lxappearance",),
 }
 FAVORITES = tuple((name, icon, (cmd,)) for name,icon,cmd in [
- ('XFE','system-file-manager','xfe'),('Chromium','chromium','chromium'),('GIMP','gimp','gimp'),('Terminal','utilities-terminal','heritage-terminal'),('Ark','ark','ark'),('Steam','steam','steam'),('X File Image','image-x-generic','xfi'),('X File Write','accessories-text-editor','xfw')])
+ ('XFE','system-file-manager','xfe'),('Browser','chromium','heritage-browser'),('GIMP','gimp','gimp'),('Terminal','utilities-terminal','heritage-terminal'),('Ark','ark','ark'),('Steam','steam','steam'),('X File Image','image-x-generic','xfi'),('X File Write','accessories-text-editor','xfw')])
 FAVORITES=tuple((title,icon,('xfw','xfwrite') if title=='X File Write' else ('xfi','xfimage') if title=='X File Image' else names) for title,icon,names in FAVORITES)
 def profile():
     cfg = configparser.ConfigParser(interpolation=None)
@@ -219,7 +219,7 @@ def main():
         row = Gtk.ListBoxRow()
         row.action = callback
         h = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        custom = HERE.parent/'icons'/(title.lower()+'.png')
+        custom = HERE.parent/'icons'/(('chromium' if title=='Browser' else title.lower())+'.png')
         if isinstance(icon,str) and custom.is_file():
             img = Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(str(custom),26,26,True))
         elif isinstance(icon, str):

@@ -1,0 +1,47 @@
+name: Gentoo dependency plans
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [core, apps, development, login, gaming, browsers]
+    continue-on-error: ${{ matrix.mode != 'core' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare current Gentoo OpenRC amd64 stage and Portage snapshot
+        run: |
+          docker build --pull -t heritage-plan - <<'DOCKER'
+          FROM gentoo/portage:latest AS tree
+          FROM gentoo/stage3:amd64-openrc
+          COPY --from=tree /var/db/repos/gentoo /var/db/repos/gentoo
+          RUN eselect profile set default/linux/amd64/23.0/desktop && emerge --info
+          DOCKER
+      - name: Pretend only, isolated from runner
+        run: |
+          mkdir -p reports
+          docker run --rm --platform linux/amd64 -v "$PWD:/src:ro" -v "$PWD/reports:/var/log/gentoo-heritage" -w /src heritage-plan bash -ec '
+            if [[ $1 == browsers ]]; then
+              result=0
+              for browser in firefox chrome vivaldi flatpak; do
+                bash install.sh preflight browser --browser "$browser" || result=1
+              done
+              exit "$result"
+            fi
+            bash install.sh preflight "$1"
+          ' _ "${{ matrix.mode }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: portage-${{ matrix.mode }}
+          path: reports/*.log
+          retention-days: 7

@@ -1,12 +1,21 @@
 #!/bin/bash
-set -euo pipefail
+set -eu
 cd "$(dirname "$0")"
 [[ $EUID == 0 && -f /etc/gentoo-release ]] || exit 1
-emerge --ask --noreplace x11-misc/lightdm x11-misc/lightdm-gtk-greeter
-install -Dm644 heritage.desktop /usr/share/xsessions/heritage.desktop
-install -Dm755 xinitrc /usr/local/bin/heritage-login
+read -r -p 'Have you tested the Heritage session successfully from a TTY? [y/N] ' answer
+case $answer in y|Y|yes) ;; *) exit 1;;esac
+bash dependencies.install login
+mkdir -p /var/backups
+backup=$(mktemp -d /var/backups/heritage-login.XXXXXXXX)
+echo "Login file backups: $backup"
+put() {
+ if [[ -e $3 || -L $3 ]];then cp -a --parents "$3" "$backup/"; fi
+ install -Dm"$1" "$2" "$3"
+}
+put 644 heritage.desktop /usr/share/xsessions/heritage.desktop
+put 755 xinitrc /usr/local/bin/heritage-login
 if [[ ${1:-} == --theme ]]; then
- install -Dm644 config/themes/Heritage/gtk-3.0/gtk.css /usr/share/themes/Heritage/gtk-3.0/gtk.css
- install -Dm644 greeter.conf /etc/lightdm/lightdm-gtk-greeter.conf.d/80-heritage.conf
+ put 644 config/themes/Heritage/gtk-3.0/gtk.css /usr/share/themes/Heritage/gtk-3.0/gtk.css
+ put 644 greeter.conf /etc/lightdm/lightdm-gtk-greeter.conf.d/80-heritage.conf
 fi
-echo 'Session registered. Enable LightDM separately only after user installation.'
+echo 'Session registered. No display manager enabled.'

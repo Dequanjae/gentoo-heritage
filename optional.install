@@ -1,9 +1,8 @@
 #!/bin/bash
 set -eu
+cd "$(dirname "$0")"
 case ${1:-} in
- fetch) atom=app-misc/fetch;;
- steam) atom=games-util/steam-launcher;;
- appearance) atom=x11-misc/lxappearance;;
- *) echo "Usage: $0 fetch|steam|appearance";exit 2;;
+ steam) exec bash dependencies.install gaming;;
+ fetch|appearance) exec bash dependencies.install "$1";;
+ *) echo 'Choose steam, fetch or appearance.';exit 64;;
 esac
-exec emerge --ask --noreplace "$atom"
