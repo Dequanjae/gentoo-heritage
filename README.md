@@ -6,9 +6,11 @@ A Black Glass desktop for Gentoo Linux, built around [SXWM](https://github.com/u
 
 ![Heritage running on X11 with the profile launcher, System Settings, Black Glass dock and a notification from Larry](preview/Heritage-C-Shell.png)
 
-*Captured at 1280 × 800 by the [Xvfb session test](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53127311278) on [af90cc4](https://github.com/Dequanjae/gentoo-heritage/commit/af90cc4b4e82b37ffe8fd898e9360d40b573deca). The test account is named runner. The network message is a test notification. Your profile, wallpaper, available applications and icons will vary.*
+*Captured at 1280 × 800 by the [Xvfb session test](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53128315727) on [44e1543](https://github.com/Dequanjae/gentoo-heritage/commit/44e1543c860ec50e9d7270bcf7c5e3fa8f4c011d). This capture uses software GLX. The test account is named runner. The network message is a test notification. Your profile, wallpaper, available applications and icons will vary.*
 
 ## What's new
+
+- Picom blurs the backdrop using Dual Kawase on GLX or Gaussian blur on XRender. The launcher and orb use shaped edges. Type to search, use the arrow keys to navigate, then press Enter to launch.
 
 - The glass launcher has a raised silver avatar, classic icon artwork and a compact favorites list. Shortcuts for optional apps stay visible. Launching a missing app displays a message.
 - Click the clock to open the six-category Control centre. Choose Appearance to change the slideshow interval or Notifications & Larry to silence pop-ups. Click a compact notification to open Larry’s full inbox.
@@ -107,7 +109,7 @@ System logs live under `/var/log/gentoo-heritage/`. User logs and deployment bac
 
 The [C sources](https://github.com/Dequanjae/gentoo-heritage/tree/dev/c-shell/shell) build with `bash build-shell.sh`. The window manager is built separately by `bash build-sxwm.sh` from SXWM revision `f121814` with the included Vista titlebar patch. Run `bash install.sh check` as a regular user for the installer, renderer and recovery tests.
 
-- [Ubuntu/Xvfb](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53127311278) compiled both programs, launched the session and exercised application search, notifications and settings.
+- [Ubuntu/Xvfb](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53128315727) compiled both programs, launched the session and exercised application search, notifications and settings.
 - [Gentoo OpenRC](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53124992130) resolved core with the dummy X driver. The stock repository lacked Steam. The NVIDIA probe hit the expected kernel exclusion on a kernel-free stage. Physical GPU operation, suspend and EFISTUB boot still require hardware testing.
 
 ## Assets and credits
