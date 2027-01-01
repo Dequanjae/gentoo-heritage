@@ -72,7 +72,7 @@ Inside the mounted target as root, with /proc, /sys, /dev, DNS, home and a regul
 
 ### Validation
 
-Run `bash install.sh check` as a regular user. It uses Portage fixtures and a stand-in binary in disposable directories. The Gentoo workflow tests dependency plans in fresh amd64 OpenRC containers. Optional jobs are advisory. Ubuntu/Xvfb separately exercises the patched session. Neither replaces a real RTX 3060, EFISTUB and OpenRC boot test. Check both workflows on your exact commit before relying on the installer.
+Run `bash install.sh check` as a regular user. It uses Portage fixtures and a stand-in binary in disposable directories. The Gentoo workflow tests dependency plans in fresh amd64 OpenRC containers. The core job uses the dummy X driver. A separate NVIDIA probe checks for kernel exclusions on a kernel-free stage and reports an expected block as a warning. Optional jobs are advisory. Ubuntu/Xvfb separately exercises the patched session. Neither replaces a real RTX 3060, EFISTUB and OpenRC boot test. Check both workflows on your exact commit before relying on the installer.
 
 ## Desktop
 
