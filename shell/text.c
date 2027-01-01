@@ -6,8 +6,9 @@ static XftFont *font_for(int px,gboolean bold) {
     px=CLAMP(px,6,31);
     XftFont **slot=&fonts[px][!!bold];
     if(!*slot) {
+        // FC_RGBA_NONE avoids subpixel color fringes on translucent surfaces.
         char pattern[96];
-        g_snprintf(pattern,sizeof pattern,"DejaVu Sans:weight=%s:pixelsize=%d",bold?"bold":"regular",px);
+        g_snprintf(pattern,sizeof pattern,"DejaVu Sans:weight=%s:pixelsize=%d:rgba=5:antialias=true",bold?"bold":"regular",px);
         *slot=XftFontOpenName(display,DefaultScreen(display),pattern);
         if(!*slot) g_error("Unable to open %s",pattern);
     }

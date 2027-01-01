@@ -11,7 +11,7 @@
 #include "launcher_layout.h"
 
 typedef struct {
-    Pixmap pixmap;
+    Pixmap pixmap,background;
     XftDraw *text;
     Picture dest;
     GC copy;

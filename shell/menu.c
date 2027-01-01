@@ -216,7 +216,12 @@ static void shortcuts(Canvas *c) {
 }
 static void search_box(Canvas *);
 static void draw(View *w,Canvas *c) {
-    backdrop(c);
+    // Only the ARGB artwork is cached. Picom still composites the live desktop.
+    if(!c->background) {
+        backdrop(c);
+        c->background=XCreatePixmap(display,w->id,c->width,c->height,32);
+        XCopyArea(display,c->pixmap,c->background,c->copy,0,0,c->width,c->height,0,0);
+    }
     applications(c);
     search_box(c);
     shortcuts(c);
@@ -268,7 +273,10 @@ static gboolean key(KeySym sym,unsigned state) {
 static void search_box(Canvas *c) {
     Box b=ui.box[SEARCH];
     bevel(c,b,3,0xffffff,0xffffff,0x519bd1,1);
-    type(c,(Box){b.x,b.y,24,b.h},"⌕",19,TRUE,TRUE,0x475968);
+    int y=b.y+b.h/2-7;
+    border(c,(Box){b.x+5,y,11,11},5,0x475968,1);
+    border(c,(Box){b.x+6,y+1,9,9},4,0x475968,1);
+    for(int i=0;i<5;i++) fill(c,(Box){b.x+14+i,y+9+i,2,2},0x475968,1);
     b=offset(b,24);
     if(!query->len) type(c,b,"Search installed apps",11,FALSE,FALSE,0x7c848e);
     entry_text(c,b,query->str,caret,anchor);

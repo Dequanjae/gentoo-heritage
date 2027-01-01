@@ -30,6 +30,7 @@ static void release(Canvas *c) {
     if(!c->pixmap) return;
     XftDrawDestroy(c->text);
     XFreeGC(display,c->copy);
+    if(c->background) XFreePixmap(display,c->background);
     XFreePixmap(display,c->pixmap);
     *c=(Canvas){0};
 }
@@ -85,8 +86,12 @@ void redraw(View *v) {
         XGCValues values={.graphics_exposures=False};
         c->copy=XCreateGC(display,v->id,GCGraphicsExposures,&values);
     }
-    XRenderColor clear={0};
-    XRenderFillRectangle(display,PictOpSrc,c->dest,&clear,0,0,c->width,c->height);
+    if(c->background) {
+        XCopyArea(display,c->background,c->pixmap,c->copy,0,0,c->width,c->height,0,0);
+    } else {
+        XRenderColor clear={0};
+        XRenderFillRectangle(display,PictOpSrc,c->dest,&clear,0,0,c->width,c->height);
+    }
     memset(v->hit,0,sizeof v->hit);
     v->count=0;
     v->draw(v,c);
