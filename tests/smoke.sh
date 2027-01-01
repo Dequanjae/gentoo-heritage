@@ -120,4 +120,15 @@ xwininfo -root -tree | grep -i "Gentoo Heritage .* Power"
 heritage-shell help
 cat "$HOME/.local/state/heritage/session.log"
 if grep -E 'Traceback|Segmentation fault|CRITICAL|assertion failed' "$HOME/.local/state/heritage/session.log"; then exit 1;fi
+heritage-shell menu
+sleep .4
+launcher=$(xdotool search --onlyvisible --name '^Heritage Launcher$' | head -1)
+xdotool mousemove --window "$launcher" 404 456 click 1
+sleep .25
+kill -0 "$session"
+xdotool click 1
+for i in {1..30};do kill -0 "$session" 2>/dev/null || break; sleep .1; done
+if kill -0 "$session" 2>/dev/null; then echo "Native logout failed"; exit 1; fi
+wait "$session"
+echo "Confirmed native logout passed"
 RUN

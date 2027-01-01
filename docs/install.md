@@ -17,18 +17,35 @@ The desktop action always includes core. The packages-only, offline plan and pre
 
 | Number | Group | Contents |
 | --- | --- | --- |
-| 1 | core | Xorg, SXWM and Clay build dependencies, st, Picom, libwebp, D-Bus, Rofi, i3lock and X11 utilities |
-| 2 | apps | Ark, ARandR, pavucontrol, NetworkManager applet and LXAppearance |
+| 1 | core | SXWM, C shell, st, Fetch, Xorg, Picom, D-Bus, fonts and X11 helpers |
+| 2 | apps | Flatpak, xdg-desktop-portal and the GTK backend |
 | 4 | development | CMake, Ninja and GDB |
-| 5 | login | LightDM and GTK greeter packages only |
-| 6 | fetch | Terminal information utility when available |
-| 7 | appearance | LXAppearance only |
-| 8 | complete | Groups 1, 2, 4 and 5 |
-| 9 | browser | Browser only, outside the desktop action |
+| 8 | complete | Groups 1, 2 and 4 |
+| 9 | browser | Chromium via Flatpak, outside the desktop action |
 
-Choose no browser or Chromium through Flatpak. Chromium needs an existing user Flathub remote. The dock honors a configured HTTPS handler or looks for an installed browser. Independent programs and the optional login greeter can install GTK. The Heritage shell itself has no GTK dependency.
+## Native and portable applications
 
-Folder shortcuts use `xdg-open`. Install a file manager separately and set it as the handler for `inode/directory`. Action 4 only changes archive associations. Updating Heritage leaves previously installed applications, MIME defaults and Portage overrides in place.
+Portage excludes binary packages for `x11-terms/st` during merges. If st is already current, Portage may leave it in place. The user installation builds [Fetch](https://github.com/areofyl/fetch/tree/81eb71d960a7d899f0dc1544d56cb4bf62adfeec) from pinned source alongside the shell and SXWM. It checks the build before deployment. Super+Enter runs the private Fetch binary in st with `-l gentoo`. Exit Fetch to reach the shell. No global fetch binary is replaced.
+
+For the desktop plus Flatpaks use menu action 1 and package groups `1 2`. Select apps at the final prompt. For packages-only, offline or chroot installs, install the apps as your desktop account after boot. Action 4 accepts individual choices or `all`. The direct equivalents are below.
+
+~~~bash
+bash install.sh apps chromium steam amethyst
+bash install.sh apps photon
+~~~
+
+Chromium and Steam use Flathub. Steam is packaged by the community. Amethyst uses the developer's stable remote. Its [permissions](https://github.com/ChrisDKN/Amethyst-Mod-Manager/blob/main/flatpak/io.github.Amethyst.ModManager.yml) include home and the Steam Flatpak data directory. Review the prompts. No blanket permission overrides are applied. Start Steam and install a game before checking detection in Amethyst. Custom library paths must be accessible to both apps. Test Proton, mod deployment and NVIDIA graphics on your machine.
+
+Download the Intel/AMD Linux Flatpak from [Photon Studio](https://www.tenzen.studio/photon/). Supply the path to the official Photon-Studio-*.flatpak file at the prompt or set `HERITAGE_PHOTON_BUNDLE` to its path. New versions require a fresh vendor download. Check the [publisher's instructions](https://www.tenzen.studio/install/linux/). No third-party install script is executed.
+
+The session exports user and system Flatpak desktop entries before starting D-Bus. The Heritage portal profile selects the GTK backend, which brings GTK to the host. Core has no portal requirement. This setup provides common dialogs, without promising screen sharing. Restart your session after upgrading. If a selected app fails, the installer continues and lists a retry command. Check installed apps with `flatpak list --user --app`.
+
+## Remaining host setup
+
+- Configure a file manager for `inode/directory`. Folder shortcuts use `xdg-open`.
+- **No screen locker ships with core.** Configure a trusted executable named `heritage-locker` on PATH and test it before relying on Super+L. Suspend does not automatically lock.
+- Settings shows the current display size and network availability. Optional commands enable more functions when present. Use `xrandr` for an output report, `nmtui` to edit connections and `wpctl` for volume and mute. No native resolution editor or audio device picker ships yet.
+- Configuration changes affect new deployments. Existing personal overrides, installed packages, archive associations and display-manager services stay intact. Review preserved custom shortcuts if you previously used Rofi or i3lock.
 
 ## Stages
 
@@ -41,6 +58,7 @@ bash install.sh plan core --add apps
 sudo bash install.sh preflight core --add apps
 sudo bash install.sh system core --add apps
 bash install.sh user
+bash install.sh apps
 ~~~
 
 Inside a Gentoo chroot, mount the target home, create the regular desktop account, and choose action 6 as root. Core and complete are available. The chroot step copies sources into the account and runs the build as that user. It creates ~/.xinitrc only if absent.
@@ -52,7 +70,6 @@ startx "$HOME/.local/bin/heritage-session"
 HERITAGE_PICOM=picom-xrender startx "$HOME/.local/bin/heritage-session"
 ~~~
 
-Action 5 registers the session only after you confirm the TTY test. It optionally installs the greeter theme and backs up existing files under /var/backups/heritage-login.*. It never enables a display manager.
 
 ## Recovery
 

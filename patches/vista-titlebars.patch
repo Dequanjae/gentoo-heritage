@@ -27,7 +27,24 @@ diff --git a/sxwm.c b/sxwm.c
  static Mask numlock_mask = 0;
  static Mask mode_switch_mask = 0;
  
-@@ -1661,13 +1661,19 @@ void resize_win_up(void)
+@@ -1510,10 +1510,9 @@
+ void quit(void)
+ {
+-	XSync(dpy, False);
+-	XFreeCursor(dpy, cursors.move);
+-	XFreeCursor(dpy, cursors.normal);
+-	XFreeCursor(dpy, cursors.resize);
+-	XCloseDisplay(dpy);
+-	wlog("Quitting");
+-	running = False;
++	XSync(dpy, False);
++	XFreeCursor(dpy, cursors.move);
++	XFreeCursor(dpy, cursors.normal);
++	XFreeCursor(dpy, cursors.resize);
++	wlog("Quitting");
++	running = False;
+ }
+@@ -1661,13 +1660,20 @@ void resize_win_up(void)
  	resize_win(UP);
  }
  
@@ -46,6 +63,7 @@ diff --git a/sxwm.c b/sxwm.c
 +		if (running) tb_sync();
  	}
 +	tb_finish();
++	XCloseDisplay(dpy);
  }
  
 diff --git a/amethyst_render.h b/amethyst_render.h

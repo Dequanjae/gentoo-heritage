@@ -6,7 +6,7 @@
 
 Xlib creates the windows and handles input. Clay computes control positions, XRender composites the glass and icons, and Xft measures and draws the text. See the [renderer notes](renderer.md) for current text limitations. The shell uses the same rectangles for painting and hit testing. The Clay header ships with the source.
 
-GLib runs the event loop, GIO provides D-Bus and application discovery, libwebp decodes WebP, and NanoSVG rasterizes SVG at the requested size. The build checks the shell linkage in CI and rejects GTK, GDK, Cairo and Pango. Independent programs such as LXAppearance and the optional LightDM GTK greeter can still install GTK. Leave those groups out if you want a minimal setup. Existing system libraries and user themes are left in place.
+GLib runs the event loop, GIO provides D-Bus and application discovery, libwebp decodes WebP, and NanoSVG rasterizes SVG at the requested size. The build checks the shell linkage in CI and rejects GTK, GDK, Cairo and Pango. Independent programs such as the optional GTK portal backend can still install GTK. Choose core alone for the smallest host installation. Existing system libraries and user themes are left in place.
 
 Type to search. Use Ctrl+A to select all, Shift+arrows to extend the selection and Ctrl+V to paste plain UTF-8 text up to 1 KiB. Move through results with the arrow keys, Page Up, Page Down or the scroll wheel. Tab and Shift+Tab cycle through shortcuts and controls. Enter activates the selection and Escape closes the launcher. These custom controls lack individual screen reader roles. The shell uses the first Xinerama screen, requires an ARGB visual and uses pixel dimensions without automatic HiDPI scaling.
 
@@ -21,7 +21,7 @@ The GLX configuration repaints the full frame to avoid stale pixels behind the g
 - One resident C process, `heritage-shell`, runs the dock, desktop shortcuts, searchable launcher, settings, power controls, notification inbox and wallpaper rotation.
 - X11 client-list changes trigger task refreshes. Clock, battery, network status and wallpaper use timers. Python 3 handles installation and rollback.
 - The installer checks Portage dependencies before compiling. It requests approval for licenses and separates optional applications from the core desktop.
-- The installer builds both native binaries under your user account, backs up managed files and prints a rollback command.
+- The installer builds SXWM, the shell and Fetch under your user account, backs up managed files and prints a rollback command.
 
 ## Using Heritage
 
@@ -29,10 +29,10 @@ The GLX configuration repaints the full frame to avoid stale pixels behind the g
 | --- | --- |
 | Super + D | Open or close the profile launcher |
 | Super + E | Open Home in your default file manager |
-| Super + Enter | Open st |
+| Super + Enter | Open st with Fetch |
 | Super + B | Open the browser |
-| Super + R | Run a command with Rofi |
-| Super + L | Lock with i3lock |
+| Super + R | Open Heritage application search |
+| Super + L | Run your configured heritage-locker, if present |
 | Super + Shift + E | End the SXWM session immediately. Save your work first |
 
 - **Profile** — Set your display name and avatar in `~/.config/heritage/profile.ini` or supply `~/.face`.

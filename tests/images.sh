@@ -15,7 +15,9 @@ cp red.png 'app icon.png'
 cp blue.png expected.png
 touch -r 'app icon.png' blue.png
 echo '<svg width="4" height="2" xmlns="http://www.w3.org/2000/svg"><rect width="4" height="2" fill="#ff0000"/></svg>' >test.svg
-PATH=/nonexistent ./check
+mkdir -p exports/share/icons/hicolor/128x128/apps
+cp test.svg exports/share/icons/hicolor/128x128/apps/org.example.HeritageTest.svg
+XDG_DATA_DIRS="$tmp/exports/share:/usr/share" PATH=/nonexistent ./check
 cmp before.png red.png
 cmp 'app icon.png' expected.png
 test "$(find .cache/shell -name '*.webp' | wc -l)" = 2

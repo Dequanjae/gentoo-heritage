@@ -20,9 +20,19 @@ cd gentoo-heritage
 bash install.sh
 ~~~
 
-Choose **1** to install or update. Press Enter twice for core only with no browser, or select several groups together. For example, **2 4** adds applications and development tools. Review the package list before continuing.
+Choose **1** and enter **1 2** for core plus Flatpak support. Select apps after the desktop deploys. For core alone, press Enter for the group and browser prompts. Package group 4 adds optional development tools.
 
-The dock pins Browser, st and Ark. Chromium (Flatpak) and Ark are optional. Install your preferred file manager separately and set it as the default for folders.
+| Application | Source |
+| --- | --- |
+| st | Portage source build on install or upgrade |
+| Fetch | Pinned C source built during user setup |
+| Chromium and Steam | User Flathub remote |
+| Photon Studio | [Tenzen Linux x64 Flatpak bundle](https://www.tenzen.studio/photon/) |
+| Amethyst Mod Manager | [Developer's stable Flatpak repository](https://github.com/ChrisDKN/Amethyst-Mod-Manager) |
+
+Use **4** later to add individual apps. The dock pins Browser and st. Installed apps appear under All applications. See [installation notes](docs/install.md) for bundle updates, portal requirements and Steam compatibility.
+
+**Before first use**, configure a trusted screen locker and a default file manager. Core includes neither. The lock action requires a working `heritage-locker` executable on PATH. Start from a TTY. No graphical login screen is configured.
 
 ## Update an existing desktop
 
@@ -35,7 +45,7 @@ git pull --ff-only origin dev/webp-icons
 bash install.sh
 ~~~
 
-Choose **3** to rebuild and deploy with existing dependencies, or **1** to update packages too. Restart the Heritage session to load both new binaries. Choose **10** to restore a previous user deployment.
+Choose **3** to rebuild and deploy with existing dependencies, or **1** to update packages too. Restart Heritage to load the new binaries and Flatpak environment. Choose **10** to restore a previous user deployment.
 
 ## Installer menu
 
@@ -44,14 +54,14 @@ Choose **3** to rebuild and deploy with existing dependencies, or **1** to updat
 | Preview packages offline or check Portage dependencies | 7 or 8 |
 | Install additional packages without rebuilding | 2 |
 | Rebuild and deploy after a Git update | 3 |
-| Set archive associations or register a tested login session | 4 or 5 |
+| Install or update user Flatpaks | 4 |
 | Install from a Gentoo chroot as root | 6 |
 | Check installed tools or restore a desktop backup | 9 or 10 |
 | Test the project or build without deploying | 11 or 12 |
 
 ## First login
 
-From a free TTY, test the desktop before registering a login manager.
+From a free TTY, start the desktop with the following command.
 
 ~~~bash
 startx "$HOME/.local/bin/heritage-session"

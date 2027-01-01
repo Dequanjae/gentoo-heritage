@@ -2,6 +2,9 @@
 #include <glib/gstdio.h>
 
 int main(void) {
+    HeritageImage *exported=hi_system_icon("org.example.HeritageTest",24);
+    g_assert(exported && exported->w==24 && exported->h==12);
+    hi_free(exported);
     const char *path="app icon.png";
     HeritageImage *im=hi_load("test.svg",32);
     g_assert(im && im->w==32 && im->h==16 && im->rgba[0]==255);

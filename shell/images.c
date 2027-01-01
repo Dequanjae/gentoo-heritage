@@ -158,10 +158,13 @@ HeritageImage *hi_system_icon(const char *name,int size) {
     const char *dirs[]={"apps","status","devices","actions","places","mimetypes"};
     const char *sizes[]={"scalable","32x32","48x48","24x24","16x16","64x64","128x128","256x256"};
     const char *ext[]={"webp","svg","png"};
+    // GIO discovers Flatpak launchers under these same XDG export roots.
+    const char *const *roots=g_get_system_data_dirs();
+    for(unsigned r=0;roots[r];r++)
     for(unsigned i=0;i<G_N_ELEMENTS(themes);i++)
     for(unsigned j=0;j<G_N_ELEMENTS(sizes);j++)
     for(unsigned k=0;k<G_N_ELEMENTS(dirs);k++) {
-        g_autofree char *dir=g_build_filename("/usr/share/icons",themes[i],sizes[j],dirs[k],NULL);
+        g_autofree char *dir=g_build_filename(roots[r],"icons",themes[i],sizes[j],dirs[k],NULL);
         if(!g_file_test(dir,G_FILE_TEST_IS_DIR)) continue;
         for(unsigned e=0;e<G_N_ELEMENTS(ext);e++) {
             g_autofree char *path=g_strdup_printf("%s/%s.%s",dir,name,ext[e]);
