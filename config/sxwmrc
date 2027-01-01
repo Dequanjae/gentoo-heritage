@@ -13,18 +13,17 @@ snap_distance           : 12
 floating_on_top         : true
 new_win_focus           : true
 warp_cursor             : false
-should_float            : "Rofi", "Lxappearance"
 start_fullscreen        : "mpv"
 
 # The session wrapper starts the shell.
 
 # Windows-like keys
 bind : mod + d : "$HOME/.local/bin/heritage-shell menu"
-bind : mod + r : "rofi -config $HOME/.local/share/heritage/rofi/config.rasi -show run"
+bind : mod + r : "heritage-shell menu"
 bind : mod + e : "xdg-open ~"
 bind : mod + Return : "$HOME/.local/bin/heritage-terminal"
 bind : mod + b : "heritage-browser"
-bind : mod + l : "i3lock -c 101010"
+bind : mod + l : "heritage-shell lock"
 call : alt + F4 : close_window
 call : alt + Tab : focus_next
 

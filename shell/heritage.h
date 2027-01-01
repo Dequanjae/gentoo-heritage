@@ -68,7 +68,7 @@ void lines(Canvas *,Box,const char *,int,unsigned);
 void perform(const char *);
 #define HOME (g_get_home_dir())
 typedef struct { const char *title, *key, *fallback, *command; } App;
-extern const App favorites[3];
+extern const App favorites[2];
 extern char *base, *prefs;
 void glass_region(GArray *,int,int,int,int,int);
 HeritageImage *pix(const char *,const char *,int);
@@ -81,6 +81,8 @@ void start_wallpaper(void);
 void show_menu(void);
 void dismiss_menu(void);
 void show_settings(gboolean);
+void settings_page(int);
+void end_session(void);
 void larry(const char *);
 void menu_error(const char *);
 gboolean browser(gboolean);

@@ -38,7 +38,7 @@ class Tests(unittest.TestCase):
     def test_removed_apps(self):
         self.assertEqual(set(i.BROWSERS),{'none','flatpak'})
         self.assertNotIn('gaming',i.GROUPS)
-        for name in ('xfe','gimp','steam-launcher','firefox-bin','google-chrome','vivaldi'):
+        for name in ('rofi','wmctrl','xdotool','xsetroot','i3lock','lxappearance','pavucontrol','lightdm','nm-applet','arandr','kde-apps/ark','app-misc/fetch','xfe','gimp','steam-launcher','firefox-bin','google-chrome','vivaldi'):
             self.assertNotIn(name,str(i.GROUPS))
         self.assertFalse(i.recommendations('x11-misc/xfe-1 (masked by: ~amd64 keyword)','amd64'))
         self.assertFalse(i.recommendations('The following USE changes are necessary to proceed:\n>=x11-libs/fox-1.6.59 png truetype','amd64'))
@@ -89,7 +89,8 @@ class Tests(unittest.TestCase):
         with patch.object(i,'pretend',fake):
             delta,ready=i.propose(jobs,'amd64')
         self.assertEqual(delta,{})
-        self.assertEqual(list(ready),['core'])
+        self.assertIn('core',ready)
+        self.assertNotIn('sys-apps/flatpak',ready)
         self.assertEqual((self.root/'package.license').read_text(),'# unmanaged')
 
     def test_only_approved(self):
@@ -107,7 +108,7 @@ class Tests(unittest.TestCase):
         with patch.object(i,'run',return_value=(0,'')) as run:
             i.pretend(jobs['core'])
             args=run.call_args.args[0]
-            for flag in ['--pretend','--autounmask=n','--autounmask-write=n','--exclude']:
+            for flag in ['--usepkg-exclude=x11-terms/st','--pretend','--autounmask=n','--autounmask-write=n','--exclude']:
                 self.assertIn(flag,args)
             self.assertIn('sys-kernel/*',args[args.index('--exclude')+1])
 

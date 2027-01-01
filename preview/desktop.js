@@ -1,10 +1,10 @@
 'use strict';
 const $=id=>document.getElementById(id)
 const wallpapers=['Bison0','Bison-Snow0','Bison-Snow1','Bison-Snow2','Forest1','Geese0','Goat0','goat1','goat2','ffoot crab']
-const favorites=['Chromium','Terminal','Ark']
+const favorites=['Chromium','Terminal']
 const folders=['Home','File system','Documents','Downloads','Pictures','Music','Videos']
 const utilities=['Network','Sound','Display','Appearance','System Settings','Ask Larry','Power']
-const icons={'Home':'home','File system':'root',Network:'network','System Settings':'settings','Ask Larry':'larry-face',Chromium:'chromium',Terminal:'/st',Ark:'/ark'}
+const icons={'Home':'home','File system':'root',Network:'network','System Settings':'settings','Ask Larry':'larry-face',Chromium:'chromium',Terminal:'/st'}
 const glyph={Power:'⏻',Display:'▣',Appearance:'◈',Sound:'◖))'}
 function icon(name){
  if(glyph[name])return '<i>'+glyph[name]+'</i>'

@@ -12,16 +12,14 @@ Gentoo Heritage
   bash install.sh user [--xinitrc]         Build and deploy as your desktop user
   bash install.sh build [shell|sxwm|both] Compile without deploying
   bash install.sh chroot USER [core|all]  Run inside the Gentoo target as root
-  bash install.sh associations            Set Ark as the default archive manager
-  bash install.sh login [--theme]         Register a tested LightDM session
-  bash install.sh rollback [BACKUP]       Restore a user deployment
-  bash install.sh doctor                  Inspect the installed desktop
+  bash install.sh apps [names...]         User Flatpaks: chromium steam photon amethyst
+  bash install.sh rollback [path]         Restore a user backup
+  bash install.sh doctor                  Check installed tools
   bash install.sh check                   Run repository tests
 
-Groups    core, apps, development, login, fetch, appearance, browser, complete
-Browsers  none, flatpak (Chromium)
-Repeat --add to combine groups. Complete includes core, apps, development
-and login packages. System and preflight require root. Plan prints the list offline.
+Groups    core, apps (Flatpak and portals), development, browser, complete
+Browser   none or flatpak (Chromium). Use --add to combine groups.
+Complete includes core, apps and development. Portage stages do not install user apps.
 HELP
 }
 fail() { printf '%s\n' "$*" >&2; exit 1; }
@@ -115,55 +113,26 @@ deploy_user() (
     phase=build
     build_shell "$stage/heritage-shell"
     build_sxwm "$stage/sxwm"
+    phase="Fetch source build"
+    git init -q "$stage/fetch-src"
+    rev=81eb71d960a7d899f0dc1544d56cb4bf62adfeec
+    git -C "$stage/fetch-src" fetch --depth=1 https://github.com/areofyl/fetch.git "$rev"
+    git -C "$stage/fetch-src" checkout -q --detach "$rev"
+    make -C "$stage/fetch-src" fetch
+    "$stage/fetch-src/fetch" --version
     phase="binary verification"
     test -x "$stage/sxwm/sxwm"
     ldd "$stage/sxwm/sxwm" "$stage/heritage-shell" > "$stage/libs"
     cat "$stage/libs"
     if grep -q 'not found' "$stage/libs";then exit 1;fi
     phase=deployment
-    python3 libexec/deploy.py --shell "$stage/heritage-shell" --binary "$stage/sxwm/sxwm" "$@"
+    python3 libexec/deploy.py --fetch "$stage/fetch-src/fetch" --shell "$stage/heritage-shell" --binary "$stage/sxwm/sxwm" "$@"
     echo 'User deployment complete.'
 )
 
-associations() (
+install_apps() (
     desktop_user
-    dir="${XDG_CONFIG_HOME:-$HOME/.config}"
-    mkdir -p "$dir"
-    backup=$(mktemp -d "$dir/heritage-mime.XXXXXXXX")
-    for f in "$dir"/*mimeapps.list; do [[ ! -f "$f" ]] || cp -p "$f" "$backup"; done
-    echo "Saved prior config MIME lists under $backup"
-    setdefault(){
-     local candidates=$1 file id
-     shift
-     for id in $candidates; do
-      for file in "$HOME/.local/share/applications/$id" "/usr/share/applications/$id"; do
-       if [[ -f $file ]]; then xdg-mime default "$id" "$@";return 0; fi
-      done
-     done
-     echo "No installed entry for $candidates, leaving defaults alone."
-    }
-    setdefault 'org.kde.ark.desktop ark.desktop' application/zip application/x-tar application/x-compressed-tar application/x-7z-compressed application/x-xz-compressed-tar
-)
-
-register_login() (
-    [[ $EUID == 0 && -f /etc/gentoo-release ]] || exit 1
-    read -r -p 'Have you tested the Heritage session successfully from a TTY? [y/N] ' answer
-    case $answer in y|Y|yes) ;; *) exit 1;;esac
-    bash install.sh system login
-    mkdir -p /var/backups
-    backup=$(mktemp -d /var/backups/heritage-login.XXXXXXXX)
-    echo "Login file backups: $backup"
-    put() {
-     if [[ -e $3 || -L $3 ]];then cp -a --parents "$3" "$backup/"; fi
-     install -Dm"$1" "$2" "$3"
-    }
-    put 644 config/session/heritage.desktop /usr/share/xsessions/heritage.desktop
-    put 755 config/session/xinitrc /usr/local/bin/heritage-login
-    if [[ ${1:-} == --theme ]]; then
-     put 644 config/themes/Heritage/gtk-3.0/gtk.css /usr/share/themes/Heritage/gtk-3.0/gtk.css
-     put 644 config/session/greeter.conf /etc/lightdm/lightdm-gtk-greeter.conf.d/80-heritage.conf
-    fi
-    echo 'Session registered. No display manager enabled.'
+    python3 libexec/apps.py "$@"
 )
 
 install_chroot() (
@@ -227,18 +196,15 @@ rollback() {
 # Build an argument array from a fixed menu. Portage resolves the union once.
 select_packages() {
     local mode=$1 input token browser_id
-    local -a picks=() groups=() names=(none core apps unused development login fetch appearance complete)
+    local -a picks=() groups=() names=(none core apps unused development)
     local -a browsers=(none flatpak)
     cat <<'PACKAGES'
 
-  1  Core desktop        SXWM, Clay shell, X11, st and Picom
-  2  Applications        Ark, display, audio, network and theme tools
+  1  Core desktop        SXWM, Heritage, X11, st, Fetch and Picom
+  2  Flatpak support     Flatpak, XDG portal and GTK backend
   4  Development         CMake, Ninja and GDB
-  5  Login packages      LightDM and greeter, no activation
-  6  Fetch               Terminal system information
-  7  Appearance          LXAppearance only
-  8  Complete            Groups 1, 2, 4 and 5
-  9  Browser only        Skip package groups
+  8  Complete            Groups 1, 2 and 4
+  9  Browser only        Chromium via Flatpak
   0  Cancel
 PACKAGES
     if [[ $mode == desktop ]]; then
@@ -253,13 +219,19 @@ PACKAGES
         case $token in
             0) exit 0 ;;
             9) [[ $mode != desktop && ${#picks[@]} == 1 ]] || fail 'Browser only is a separate package action.' ;;
-            [124-8]) groups+=("${names[token]}") ;;
+            8) groups+=(complete) ;;
+            [124]) groups+=("${names[token]}") ;;
             *) fail "Unknown group $token" ;;
         esac
     done
-    echo 'Browser    0 None   1 Chromium (Flatpak)'
-    read -r -p 'Choose a browser [0] > ' browser_id || exit 0
-    browser_id=${browser_id:-0}
+    if [[ " ${groups[*]} " == *" apps "* || " ${groups[*]} " == *" complete "* ]]; then
+        echo 'Select individual Flatpaks after the host setup. No apps are installed during a preview.'
+        browser_id=0
+    else
+        echo 'Browser    0 None   1 Chromium (Flatpak)'
+        read -r -p 'Choose a browser [0] > ' browser_id || exit 0
+        browser_id=${browser_id:-0}
+    fi
     [[ $browser_id =~ ^[01]$ ]] || fail 'Unknown browser.'
     browser=${browsers[browser_id]}
     if (( ! ${#groups[@]} )); then
@@ -299,15 +271,14 @@ packages() {
         2) echo 'Some optional packages failed or were skipped. Check the Portage log.' ;;
         *) return "$rc" ;;
     esac
-    if [[ $browser == flatpak && $EUID != 0 ]]; then
-        if command -v flatpak >/dev/null && flatpak remotes --user --columns=name | grep -Fxq flathub; then
-            flatpak install --user flathub org.chromium.Chromium || rc=2
-        else
-            echo 'Chromium skipped. Flatpak needs a user Flathub remote.'
-            rc=2
-        fi
-    fi
     if [[ $mode == desktop ]]; then user_step; fi
+    if [[ $EUID == 0 ]]; then
+        echo 'For user Flatpaks run bash install.sh apps as your regular account.'
+    elif [[ " ${groups[*]} " == *" apps "* || " ${groups[*]} " == *" complete "* ]]; then
+        install_apps || rc=2
+    elif [[ $browser == flatpak ]]; then
+        install_apps chromium || rc=2
+    fi
     return "$rc"
 }
 
@@ -321,8 +292,7 @@ menu() {
     1  Install or update the desktop
     2  Install packages only, including optional extras
     3  Rebuild and deploy for this user
-    4  Set Ark as the default archive manager
-    5  Register LightDM after testing the desktop
+    4  Install or update user Flatpaks
     6  Install inside a Gentoo chroot
 
   Inspect and recover
@@ -340,8 +310,7 @@ MENU
         1) desktop_user; packages desktop ;;
         2) packages system ;;
         3) user_step ;;
-        4) desktop_user; if ask 'Make Ark the default archive manager if installed?'; then associations; fi ;;
-        5) if ask 'Include the Heritage greeter theme?'; then as_root login --theme; else as_root login; fi ;;
+        4) install_apps ;;
         6) read -r -p 'Target desktop username > ' user || exit 0
            read -r -p '1 Core or 2 Complete [1] > ' group || exit 0
            case ${group:-1} in 1) group=core ;; 2) group=all ;; *) fail 'Invalid group.' ;; esac
@@ -374,14 +343,13 @@ case $command_name in
     plan|preflight|system) exec python3 libexec/installer.py "$command_name" "$@" ;;
     user) deploy_user "$@" ;;
     chroot) install_chroot "$@" ;;
-    login) [[ $# == 0 || ( $# == 1 && $1 == --theme ) ]] || exit 64; register_login "$@" ;;
     rollback) (( $# <= 1 )) || exit 64; rollback "${1:-}" ;;
     build) (( $# <= 1 )) || exit 64; build "${1:-both}" ;;
-    menu|associations|doctor|check|--help|-h|help)
+    apps) install_apps "$@" ;;
+    menu|doctor|check|--help|-h|help)
         (( $# == 0 )) || exit 64
         case $command_name in
             menu) menu ;;
-            associations) associations ;;
             doctor) doctor ;;
             check) exec bash tests/check.sh ;;
             *) usage ;;

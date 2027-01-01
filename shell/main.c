@@ -5,7 +5,6 @@ char *base, *prefs;
 const App favorites[] = {
     {"Browser","chromium","chromium","heritage-browser"},
     {"st Terminal","st","utilities-terminal","heritage-terminal"},
-    {"Ark Archive Manager","ark","ark","ark"},
 };
 
 // Add a rounded panel to the X11 shape, avoiding a blurred transparent rectangle.
@@ -52,17 +51,7 @@ static gboolean available(const char *name) {
     return path!=NULL;
 }
 const char *resolve(const char *name) {
-    static const char *choices[][4]={
-        {"arandr","lxrandr"},
-        {"pavucontrol","pavucontrol-qt","alsamixergui"},
-        {"nm-connection-editor","connman-gtk"}
-    };
-    if(available(name)) return name;
-    for(unsigned i=0;i<G_N_ELEMENTS(choices);i++)
-        if(!strcmp(name,choices[i][0]))
-            for(int j=1;choices[i][j];j++)
-                if(available(choices[i][j])) return choices[i][j];
-    return NULL;
+    return available(name)?name:NULL;
 }
 // Commands are internal constants. File paths are always passed as a separate argument.
 gboolean run(const char *cmd,const char *arg) {
@@ -92,6 +81,11 @@ gboolean run(const char *cmd,const char *arg) {
 }
 void perform(const char *cmd) {
     if(*cmd!='@') { run(cmd,NULL); return; }
+    if(!strcmp(cmd,"@lock")) {
+        if(available("heritage-locker")) run("heritage-locker",NULL);
+        else message("Screen NOT locked. Configure a trusted heritage-locker executable.");
+        return;
+    }
     if(!strcmp(cmd,"@home")) { run("xdg-open",HOME); return; }
     if(!strcmp(cmd,"@menu")) { show_menu(); return; }
     dismiss_menu();
@@ -107,15 +101,23 @@ gboolean browser(gboolean check) {
            strcmp(name,"heritage-shell") && available(exe) &&
            (check || g_app_info_launch(app,NULL,NULL,NULL))) return TRUE;
     }
-    const char *list[]={"chromium","chromium-browser",NULL};
-    for(int i=0;list[i];i++) if(available(list[i])) return check || run(list[i],NULL);
-    int status;
-    if(available("flatpak") && g_spawn_command_line_sync("flatpak info org.chromium.Chromium",
-       NULL,NULL,&status,NULL) && status==0) return check || run("flatpak run org.chromium.Chromium",NULL);
+    if(available("flatpak")) {
+        int status;
+        if(g_spawn_command_line_sync("flatpak info --user org.chromium.Chromium",
+            NULL,NULL,&status,NULL) && status==0)
+            return check || run("flatpak run --user org.chromium.Chromium",NULL);
+    }
     return FALSE;
 }
 int main(int argc,char **argv) {
     if(argc==2 && !strcmp(argv[1],"--check")) return 0;
+    if(argc==2 && !strcmp(argv[1],"lock")) {
+        if(available("heritage-locker")) return run("heritage-locker",NULL)?0:1;
+        message("Screen NOT locked. Configure a trusted heritage-locker executable.");
+        g_autoptr(GDBusConnection) bus=g_bus_get_sync(G_BUS_TYPE_SESSION,NULL,NULL);
+        if(bus) g_dbus_connection_flush_sync(bus,NULL,NULL);
+        return 1;
+    }
     if(argc>=2 && !strcmp(argv[1],"browser")) {
         gboolean check=argc==3 && !strcmp(argv[2],"--check");
         if(browser(check)) return 0;

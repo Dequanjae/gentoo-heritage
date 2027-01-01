@@ -4,13 +4,15 @@ set -eu
 base=$HOME/.local/share/heritage
 export PATH="$HOME/.local/bin:$PATH"
 export XCURSOR_SIZE=32
+export XDG_CURRENT_DESKTOP=Heritage XDG_SESSION_TYPE=x11
+export XDG_DATA_DIRS="${XDG_DATA_HOME:-$HOME/.local/share}/flatpak/exports/share:/var/lib/flatpak/exports/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 if [[ -f "$HOME/.icons/Gentoo-Heritage-Grey/index.theme" ]]; then export XCURSOR_THEME=Gentoo-Heritage-Grey; fi
 if [[ -z ${DBUS_SESSION_BUS_ADDRESS:-} && ${1:-} != --bus ]]; then exec dbus-run-session -- "$0" --bus; fi
 state=$HOME/.local/state/heritage
 mkdir -p "$state"
 exec >>"$state/session.log" 2>&1
 if [[ -n ${XCURSOR_THEME:-} ]]; then printf 'Xcursor.theme: %s\nXcursor.size: 32\n' "$XCURSOR_THEME" | xrdb -merge; fi
-xsetroot -cursor_name left_ptr -solid '#243443' || :
+dbus-update-activation-environment DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_DATA_DIRS || :
 pids=()
 cleanup(){ for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || :; done; }
 trap cleanup EXIT

@@ -72,7 +72,7 @@ static void choose(const char *cmd) {
         return;
     }
     if(*cmd!='!') { perform(cmd); return; }
-    if(!strcmp(cmd,"!Logout")) { run("xdotool key --clearmodifiers super+shift+e",NULL); return; }
+    if(!strcmp(cmd,"!Logout")) { end_session(); return; }
     g_autoptr(GError) error=NULL;
     g_autoptr(GDBusConnection) bus=g_bus_get_sync(G_BUS_TYPE_SYSTEM,NULL,&error);
     if(!bus) { message(error->message); return; }
@@ -87,9 +87,9 @@ typedef struct {
 static const Category categories[]={
     {"Overview","gear","preferences-system","Adjust your computer",NULL,NULL},
     {"Appearance","gear","preferences-desktop-theme","Glass, wallpaper and desktop effects","Open wallpapers","wallpapers"},
-    {"Display","monitor","video-display","Screen resolution and brightness","Open display settings","arandr"},
-    {"Network","globe","network-wired","Wi-Fi and wired connections","Edit connections","nm-connection-editor"},
-    {"Sound","speaker","audio-volume-high","Volume and output device","Open volume control","pavucontrol"},
+    {"Display","monitor","video-display","X11 screen dimensions","Show display outputs","st -e sh -c 'xrandr --query; read line'"},
+    {"Network","globe","network-wired","Wi-Fi and wired connections","Edit with nmtui","st -e nmtui"},
+    {"Sound","speaker","audio-volume-high","Default audio output","Toggle mute","wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"},
     {"Notifications & Larry","larry","dialog-information","Desktop notifications and helpful hints","View notifications","@Show"},
     {"System & Power","drive","system-shutdown","Session information and power preferences","Power options","@power"}
 };
@@ -99,7 +99,7 @@ static void navigate(View *v,int id) {
         g_autofree char *s=g_strconcat("Gentoo System Settings — ",categories[id].title,NULL);
         title(v,id?s:"Gentoo System Settings");
     } else if(id==7 && page) choose(categories[page].command);
-    else if(id==8) choose("lxappearance");
+    else if(id==13 || id==14) run(id==13?"wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-":"wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+",NULL);
     else if(id==9 || id==10) set_interval(id==9?-1:1);
     else if(id==11) silence();
     else if(id==12) larry("Help");
@@ -142,9 +142,24 @@ static void centre(View *v,Canvas *c) {
         }
     } else {
         type(c,(Box){210,95,w-225,28},current->description,12,FALSE,FALSE,0x445566);
-        button(v,c,(Box){210,140,200,30},7,current->action);
+        const char *tool=page==2?"xrandr":page==3?"nmtui":page==4?"wpctl":NULL;
+        if(!tool || resolve(tool)) button(v,c,(Box){210,140,200,30},7,current->action);
+        else {
+            g_autofree char *note=g_strdup_printf("%s is unavailable on this system.",tool);
+            type(c,(Box){210,140,w-225,30},note,12,FALSE,FALSE,0x445566);
+        }
+        if(page==2) {
+            Box m=area();
+            g_autofree char *resolution=g_strdup_printf("Current display   %d × %d",m.w,m.h);
+            type(c,(Box){210,180,w-225,30},resolution,12,FALSE,FALSE,0x192632);
+        }
+        if(page==3) type(c,(Box){210,180,w-225,30},
+            g_network_monitor_get_network_available(g_network_monitor_get_default())?"Network available":"Offline",12,FALSE,FALSE,0x192632);
+        if(page==4 && resolve("wpctl")) {
+            button(v,c,(Box){210,180,90,30},13,"− 5%");
+            button(v,c,(Box){310,180,90,30},14,"+ 5%");
+        }
         if(page==1) {
-            if(resolve("lxappearance")) button(v,c,(Box){210,180,200,30},8,"Themes and fonts");
             g_autofree char *t=g_strdup_printf("Change wallpaper every %d minutes",MAX(1,seconds()/60));
             type(c,(Box){210,227,256,28},t,12,FALSE,FALSE,0x192632);
             button(v,c,(Box){470,227,32,28},9,"−");
@@ -161,7 +176,7 @@ static void centre(View *v,Canvas *c) {
     type(c,(Box){10,h-27,200,27},"Gentoo Heritage",11,FALSE,FALSE,0x383838);
 }
 static const char *names[]={"Lock","Suspend","Restart","Shut down","Log out"};
-static const char *cmds[]={"i3lock -c 101010","!Suspend","!Reboot","!PowerOff","!Logout"};
+static const char *cmds[]={"@lock","!Suspend","!Reboot","!PowerOff","!Logout"};
 static void power_click(View *v,int id) {
     if(confirm && id==6) { int n=confirm; confirm=0; drop(v); choose(cmds[n]); return; }
     if(!confirm && id==0) { drop(v); choose(cmds[0]); return; }
@@ -177,7 +192,7 @@ static void power_draw(View *v,Canvas *c) {
     if(confirm) {
         button(v,c,b[0],5,"Cancel");
         button(v,c,b[1],6,names[confirm]);
-    } else for(int i=0;i<5;i++) button(v,c,b[i],i,names[i]);
+    } else for(int i=0;i<5;i++) button(v,c,b[i],i,!i && !resolve("heritage-locker")?"No locker installed":names[i]);
 }
 static gboolean position(gpointer data) {
     Box m=area();
@@ -199,4 +214,9 @@ void show_settings(gboolean is_power) {
         show(&settings,"Gentoo System Settings",NULL,(Box){m.x+(m.w-w)/2,m.y+(m.h-h)/2,w,h});
         g_timeout_add(120,position,NULL);
     }
+}
+
+void settings_page(int id) {
+    show_settings(FALSE);
+    navigate(&settings,id);
 }

@@ -1,4 +1,5 @@
 #include "heritage.h"
+#include <X11/cursorfont.h>
 #include <X11/Xutil.h>
 #include <X11/extensions/shape.h>
 #include <X11/extensions/Xinerama.h>
@@ -202,6 +203,11 @@ void init_display(void) {
     display=XOpenDisplay(NULL);
     if(!display) g_error("Cannot open X display");
     root=DefaultRootWindow(display);
+    Cursor arrow=XCreateFontCursor(display,XC_left_ptr);
+    XDefineCursor(display,root,arrow);
+    XFreeCursor(display,arrow);
+    XSetWindowBackground(display,root,0x243443);
+    XClearWindow(display,root);
     int screen=DefaultScreen(display);
     int major,minor;
     if(!XRenderQueryVersion(display,&major,&minor) || (major==0 && minor<10))

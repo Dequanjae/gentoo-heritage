@@ -12,24 +12,21 @@ from pathlib import Path
 
 GROUPS = {
     'core': """dev-vcs/git virtual/pkgconfig x11-base/xorg-server x11-apps/xinit
-        x11-apps/xrdb x11-apps/xsetroot x11-libs/libX11
+        x11-apps/xrdb x11-libs/libX11
         x11-libs/libXft x11-libs/libXrender x11-libs/libXinerama x11-libs/libXcursor
         x11-libs/libXext dev-libs/glib media-libs/libwebp
-        sys-apps/dbus x11-misc/picom x11-misc/wmctrl x11-misc/xdotool
-        x11-misc/rofi x11-misc/i3lock x11-terms/st
+        sys-apps/dbus x11-misc/picom
+        x11-terms/st
         media-fonts/dejavu x11-themes/adwaita-icon-theme x11-misc/xdg-utils""".split(),
-    'apps': 'kde-apps/ark x11-misc/arandr media-sound/pavucontrol gnome-extra/nm-applet lxde-base/lxappearance'.split(),
+    'apps': ['sys-apps/flatpak','sys-apps/xdg-desktop-portal','sys-apps/xdg-desktop-portal-gtk'],
     'development': ['dev-build/cmake','app-alternatives/ninja','dev-debug/gdb'],
-    'login': ['x11-misc/lightdm','x11-misc/lightdm-gtk-greeter'],
-    'fetch': ['app-misc/fetch'],
-    'appearance': ['lxde-base/lxappearance'],
 }
 BROWSERS = {'none':None,'flatpak':'sys-apps/flatpak'}
 MODES = [*GROUPS,'complete','all','browser']
 CONF = Path('/etc/portage')
 BACKUPS = Path('/var/backups/gentoo-heritage')
 # Exclude boot components even if a driver requests an update.
-COMMON = ['emerge','--ignore-default-opts','--color=n','--verbose','--nospinner',
+COMMON = ['emerge','--usepkg-exclude=x11-terms/st','--ignore-default-opts','--color=n','--verbose','--nospinner',
           '--changed-use','--autounmask-write=n','--autounmask-continue=n','--exclude',
           'sys-kernel/* sys-boot/*']
 ENV = dict(os.environ, LC_ALL='C', NOCOLOR='true')
@@ -73,14 +70,15 @@ def confirm(prompt):
     except EOFError:return False
 
 def selection(mode,browser):
-    names=['core','apps','development','login'] if mode in ('all','complete') else [mode]
+    names=['core','apps','development'] if mode in ('all','complete') else [mode]
     jobs={}
     for name in names:
         if name=='browser':continue
         if name=='core': jobs['core']=GROUPS[name]
         else:
             for atom in GROUPS[name]:jobs[atom]=[atom]
-    if BROWSERS[browser]:jobs[BROWSERS[browser]]=[BROWSERS[browser]]
+    if BROWSERS[browser]:
+        for atom in GROUPS['apps']:jobs[atom]=[atom]
     return jobs
 
 def inspect():
@@ -301,7 +299,6 @@ def resolve(jobs,trial=None):
                 if rc:report('Direct requirement '+atom+' failed: '+reason(detail))
         if code:
             report(f'BLOCKED {name} (exit {code})\n'+reason(out))
-            if name=='app-misc/fetch':report('Check whether GURU is configured for fetch.')
             report('Review: '+shlex.join(['emerge','-pv','--autounmask-write=n',*atoms]))
         else:
             ready[name]=atoms
@@ -367,9 +364,8 @@ def execute(jobs,options):
         else:done.append(name)
     report('Completed: '+(', '.join(done) or 'none'))
     report('Failed or skipped: '+(', '.join(k for k in jobs if k not in done) or 'none'))
-    if options.browser=='flatpak':
-        report('Run as your desktop user after boot: flatpak install --user flathub org.chromium.Chromium (requires Flathub).')
-    if 'x11-misc/lightdm' in done:report('Login packages only. No display manager enabled. Test startx first.')
+    if 'sys-apps/flatpak' in jobs:
+        report('After boot, install your chosen apps as the desktop user with bash install.sh apps.')
     return 2 if failed else 0
 
 def main():

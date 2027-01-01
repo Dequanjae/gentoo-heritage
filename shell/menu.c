@@ -12,10 +12,10 @@ static const Shortcut places[]={
     {"Downloads","Downloads","folder-download",NULL},
     {"Pictures","Pictures","folder-pictures",NULL},
     {"File system","root","drive-harddisk",NULL},
-    {"Network","globe","network-wireless","nm-connection-editor"},
-    {"Sound","speaker","audio-volume-high","pavucontrol"},
-    {"Display","monitor","video-display","arandr"},
-    {"Appearance","gear","preferences-desktop-theme","lxappearance"},
+    {"Network","globe","network-wireless","@network"},
+    {"Sound","speaker","audio-volume-high","@sound"},
+    {"Display","monitor","video-display","@display"},
+    {"Appearance","gear","preferences-desktop-theme","@appearance"},
     {"System Settings","gear","preferences-system","@settings"}
 };
 static View menu;
@@ -64,7 +64,7 @@ static void profile(void) {
     username=g_strdup(name && *g_strstrip(name)?name:account);
     g_autoptr(GAppInfo) handler=g_app_info_get_default_for_uri_scheme("https");
     browser_name=g_strdup(handler?g_app_info_get_display_name(handler):
-        (resolve("chromium") || resolve("chromium-browser"))?"Chromium":"Browser");
+        "Browser");
 }
 static gboolean searching(void) { return *query->str!=0; }
 static gboolean favorites_mode(void) { return !all && !searching(); }
@@ -112,6 +112,12 @@ static void launch(int index) {
     }
 }
 static void open_place(int i) {
+    if(i>=5 && i<=8) {
+        static const int pages[]={3,4,2,1};
+        dismiss_menu();
+        settings_page(pages[i-5]);
+        return;
+    }
     if(places[i].command) { perform(places[i].command); return; }
     static const GUserDirectory dirs[]={G_USER_DIRECTORY_DOCUMENTS,G_USER_DIRECTORY_DOWNLOAD,G_USER_DIRECTORY_PICTURES};
     const char *path=i==0?HOME:i==4?"/":g_get_user_special_dir(dirs[i-1]);
@@ -131,9 +137,9 @@ static void activate(int part) {
         break;
     case ASK: perform("@Help"); break;
     case POWER: perform("@power"); break;
-    case LOCK: run("i3lock -c 101010",NULL); break;
+    case LOCK: perform("@lock"); break;
     case EXIT_SESSION:
-        if(armed) run("xdotool sleep 0.2 key --clearmodifiers super+shift+e",NULL);
+        if(armed) end_session();
         else { armed=TRUE; menu_error("Save your work first"); }
         break;
     }
@@ -233,7 +239,7 @@ static void draw(View *w,Canvas *c) {
     type(c,offset(ask,30),"Ask Larry",11,FALSE,FALSE,0xffffff);
     type(c,ui.box[STATUS],error_text,10,FALSE,FALSE,0xffffff);
     icon(c,ui.box[POWER],"power","system-shutdown",NULL,16);
-    type(c,ui.box[LOCK],"Lock",11,FALSE,TRUE,0xffffff);
+    type(c,ui.box[LOCK],resolve("heritage-locker")?"Lock":"No lock",11,FALSE,TRUE,0xffffff);
     type(c,ui.box[EXIT_SESSION],armed?"Confirm logout":"End session",11,FALSE,TRUE,0xffffff);
 }
 static void select_index(int next) {

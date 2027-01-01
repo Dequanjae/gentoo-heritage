@@ -228,7 +228,7 @@ diff --git a/titlebar.h b/titlebar.h
 new file mode 100644
 --- /dev/null
 +++ b/titlebar.h
-@@ -0,0 +1,554 @@
+@@ -0,0 +1,558 @@
 +/* Amethyst window decorations. Included once by sxwm.c. */
 +#include <X11/extensions/shape.h>
 +#include <X11/extensions/Xrender.h>
@@ -705,6 +705,10 @@ new file mode 100644
 +{
 +    if (ev->type==ClientMessage) {
 +        Window w=ev->xclient.window;
++        if(w==DefaultRootWindow(dpy) && ev->xclient.format==32 &&
++           ev->xclient.message_type==XInternAtom(dpy,"_HERITAGE_LOGOUT",False)) {
++            quit(); return True;
++        }
 +        Bar *target=tb_find(w);Client *client=tb_client(w);
 +        if (ev->xclient.message_type==atoms[ATOM_NET_ACTIVE_WINDOW]) tb_restore(target,client);
 +        if (ev->xclient.message_type==tb_change_state_atom && ev->xclient.format==32 &&

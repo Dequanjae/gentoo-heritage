@@ -12,7 +12,7 @@ def paths(xinit=False,binary=Path("build/sxwm/sxwm")):
         yield src, Path('.local/bin')/src.name
     yield Path('config/sxwmrc'), Path('.config/sxwmrc')
     for src, dst in [('config/sxwm/heritage',BASE/'shell'),
-                     ('config/picom',BASE/'picom'), ('config/rofi',BASE/'rofi'),
+                     ('config/picom',BASE/'picom'),
                      ('personal/icons',BASE/'icons'), ('personal/Wallpaper',BASE/'Wallpaper'),
                      ('personal/cursors',Path('.icons'))]:
         for f in sorted(Path(src).rglob('*')):
@@ -47,7 +47,7 @@ def restore(backup):
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
-def install(xinit,binary,shell=Path("build/heritage-shell")):
+def install(xinit,binary,shell=Path("build/heritage-shell"),fetch=None):
     # Record only files that were actually installed. A local customization
     # stays active and the new upstream version is stored in the backup.
     registry=Path('.local/state/heritage/installed.json')
@@ -57,6 +57,10 @@ def install(xinit,binary,shell=Path("build/heritage-shell")):
     records=dict(old)
     if not shell.is_file() or not os.access(shell, os.X_OK): raise SystemExit('Build the native shell first')
     plan=list(paths(xinit,binary))
+    if fetch:
+        if not fetch.is_file() or not os.access(fetch,os.X_OK): raise SystemExit('Invalid Fetch build')
+        plan.append((fetch,BASE/'bin/fetch'))
+    plan.append((Path('config/heritage-portals.conf'),Path('.config/xdg-desktop-portal/heritage-portals.conf')))
     plan.append((shell,Path('.local/bin/heritage-shell')))
     if not os.access(plan[0][0],os.X_OK): raise SystemExit('Build SXWM first')
     STATE.mkdir(parents=True,mode=0o700,exist_ok=True)
@@ -102,8 +106,9 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('--xinitrc',action='store_true')
     parser.add_argument('--restore',type=Path)
+    parser.add_argument('--fetch',type=Path)
     parser.add_argument('--shell',type=Path,default=Path('build/heritage-shell'))
     parser.add_argument('--binary',type=Path,default=Path('build/sxwm/sxwm'))
     args=parser.parse_args()
     if args.restore: restore(args.restore)
-    else: install(args.xinitrc,args.binary,args.shell)
+    else: install(args.xinitrc,args.binary,args.shell,args.fetch)

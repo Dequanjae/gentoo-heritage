@@ -1,9 +1,11 @@
 #include "heritage.h"
 #include <math.h>
+#include <X11/Xutil.h>
 enum { FAVORITE_COUNT=G_N_ELEMENTS(favorites) };
 View dock;
 static View desktop,context;
-static char *previous,*taskkey[64],*taskid[64],*paths[6];
+static char *taskkey[64],*paths[6];
+static Window taskid[64];
 static int ntasks;
 static char battery[20];
 static const char *network;
@@ -18,47 +20,56 @@ static void art(Canvas *c,Box b,const char *key,const char *fallback,gboolean or
     }
     dock_art(c,b,pic,orb);
 }
-static gboolean polling,dirty;
-static void task_result(GObject *source,GAsyncResult *result,gpointer data) {
-    g_autofree char *text=NULL;
-    polling=FALSE;
-    if(dirty) refresh_tasks();
-    if(!g_subprocess_communicate_utf8_finish(G_SUBPROCESS(source),result,&text,NULL,NULL) ||
-       !text || !g_strcmp0(text,previous)) return;
-    g_free(previous);
-    previous=g_strdup(text);
-    for(int i=0;i<ntasks;i++) {g_free(taskkey[i]); g_free(taskid[i]);}
-    ntasks=0;
-    int slots=MIN(64,(dock.width-380-45*FAVORITE_COUNT)/43);
-    g_auto(GStrv) lines=g_strsplit(text,"\n",-1);
-    for(int i=0;lines[i] && slots>0;i++) {
-        g_auto(GStrv) fields=g_strsplit_set(lines[i]," \t",-1);
-        const char *parts[4];
-        int n=0,j=0;
-        for(;fields[j] && n<4;j++) if(*fields[j]) parts[n++]=fields[j];
-        if(n!=4 || !fields[j] || !strcmp(parts[1],"-1") ||
-           !g_ascii_strcasecmp(parts[2],"heritage.heritage")) continue;
-        const char *dot=strrchr(parts[2],'.');
-        g_autofree char *key=g_ascii_strdown(dot?dot+1:parts[2],-1);
-        char *id=g_strdup(parts[0]);
-        if(!g_ascii_strcasecmp(key,"heritage-shell")) { g_free(key); key=g_strdup("gear"); }
-        if(!strcmp(key,"st-256color") || !strcmp(key,"stterm")) { g_free(key); key=g_strdup("st"); }
-        taskkey[ntasks]=g_steal_pointer(&key);
-        taskid[ntasks++]=id;
-        slots--;
-    }
-    redraw(&dock);
+// The client list can change between the property read and XGetClassHint.
+static XErrorHandler previous_handler;
+static int disappeared(Display *d,XErrorEvent *e) {
+    if(e->error_code==BadWindow) return 0;
+    return previous_handler(d,e);
 }
 void refresh_tasks(void) {
-    dirty=polling;
-    if(!polling) {
-        g_autoptr(GSubprocess) p=g_subprocess_new(G_SUBPROCESS_FLAGS_STDOUT_PIPE,NULL,"wmctrl","-lx",NULL);
-        if(p) {
-            polling=TRUE;
-            g_subprocess_communicate_utf8_async(p,NULL,NULL,task_result,NULL);
+    Atom type;
+    int format;
+    unsigned long count,rest;
+    unsigned char *data=NULL;
+    for(int i=0;i<ntasks;i++) g_free(taskkey[i]);
+    ntasks=0;
+    int slots=MIN(64,(dock.width-380-45*FAVORITE_COUNT)/43);
+    if(XGetWindowProperty(display,root,XInternAtom(display,"_NET_CLIENT_LIST",False),
+        0,4096,False,XA_WINDOW,&type,&format,&count,&rest,&data)==Success &&
+        type==XA_WINDOW && format==32) {
+        previous_handler=XSetErrorHandler(disappeared);
+        for(unsigned long i=0;i<count && ntasks<slots;i++) {
+            Window win=((Window *)data)[i];
+            if(win==dock.id || win==desktop.id || win==context.id) continue;
+            XClassHint hint={0};
+            if(!XGetClassHint(display,win,&hint)) continue;
+            char *key=g_ascii_strdown(hint.res_class?hint.res_class:"",-1);
+            if(hint.res_name) XFree(hint.res_name);
+            if(hint.res_class) XFree(hint.res_class);
+            if(!strcmp(key,"heritage")) {g_free(key);continue;}
+            if(!strcmp(key,"heritage-shell")) {g_free(key);key=g_strdup("gear");}
+            if(!strcmp(key,"st-256color") || !strcmp(key,"stterm")) {g_free(key);key=g_strdup("st");}
+            taskkey[ntasks]=key;
+            taskid[ntasks++]=win;
         }
+        XSync(display,False);
+        XSetErrorHandler(previous_handler);
     }
+    if(data) XFree(data);
+    redraw(&dock);
 }
+static void wm_message(Window win,const char *name) {
+    XEvent ev={0};
+    ev.xclient.type=ClientMessage;
+    ev.xclient.window=win;
+    ev.xclient.message_type=XInternAtom(display,name,False);
+    ev.xclient.format=32;
+    ev.xclient.data.l[0]=2;
+    ev.xclient.data.l[1]=CurrentTime;
+    XSendEvent(display,root,False,SubstructureNotifyMask|SubstructureRedirectMask,&ev);
+    XFlush(display);
+}
+void end_session(void) { wm_message(root,"_HERITAGE_LOGOUT"); }
 
 static gboolean tick(gpointer data) {
     static gint64 minute=-1;
@@ -92,7 +103,6 @@ static gboolean tick(gpointer data) {
     Box m=area();
     if(m.w!=dock.width || m.h!=dock.selected) {
         drop(&dock); drop(&desktop);
-        g_clear_pointer(&previous,g_free);
         start_dock();
         return G_SOURCE_REMOVE;
     }
@@ -144,12 +154,12 @@ static void desk_click(View *v,int i) {
 static void dock_click(View *v,int i) {
     if(!i) perform("@menu");
     else if(i>0 && i<=FAVORITE_COUNT) perform(favorites[i-1].command);
-    else if(i==7) perform("nm-connection-editor");
-    else if(i==8) perform("pavucontrol");
+    else if(i==7) settings_page(3);
+    else if(i==8) settings_page(4);
     else if(i==9) perform("@Show");
     else if(i==10) perform("@settings");
     else if(i>=11 && i<11+npins) open_pin(pin_ids[i-11]);
-    else if(i>=16 && i<16+ntasks) run("wmctrl -ia",taskid[i-16]);
+    else if(i>=16 && i<16+ntasks) wm_message(taskid[i-16],"_NET_ACTIVE_WINDOW");
 }
 static void dock_draw(View *v,Canvas *c) {
     int w=v->width;

@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [core, apps, development, login, browsers, nvidia]
+        mode: [core, apps, development, browsers, nvidia]
     continue-on-error: ${{ matrix.mode != 'core' }}
     steps:
       - uses: actions/checkout@v4

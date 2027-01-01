@@ -10,6 +10,7 @@ for folder in ('config','tests'):
  for p in pathlib.Path(folder).rglob('*.py'):ast.parse(p.read_text())
 PY
 python3 tests/installer_test.py
+python3 tests/apps_test.py
 bash tests/menu.sh
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
