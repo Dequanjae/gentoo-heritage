@@ -156,6 +156,7 @@ static void task_result(GObject *source,GAsyncResult *result,gpointer data) {
         g_autofree char *title=g_strjoinv(" ",fields+j);
         char *id=g_strdup(parts[0]);
         if(!g_ascii_strcasecmp(key,"heritage-shell")) { g_free(key); key=g_strdup("gear"); }
+        if(!strcmp(key,"st-256color") || !strcmp(key,"stterm")) { g_free(key); key=g_strdup("st"); }
         Widget *b=button(image(key,key,24),title,G_CALLBACK(focus_task),id);
         g_object_set_data_full(G_OBJECT(b),"id",id,g_free);
         ADD(tasks,b);

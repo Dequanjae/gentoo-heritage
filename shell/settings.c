@@ -138,6 +138,8 @@ static void navigate(Widget *sender,gpointer index) {
         named(nav[i],i==id?"selected-page":"page");
     gtk_widget_set_sensitive(back,id!=0);
     g_autofree char *path=g_strconcat("System Settings   ›   ",c->title,NULL);
+    g_autofree char *title=g_strconcat("Gentoo System Settings — ",c->title,NULL);
+    gtk_window_set_title(GTK_WINDOW(windows[0]),id?title:"Gentoo System Settings");
     gtk_label_set_text(GTK_LABEL(crumb),path);
     clear_box(content);
     PACK(content,named(label(id?c->title:c->description),"page-title"),FALSE,0);
@@ -195,6 +197,16 @@ static void settings(Widget *w) {
     PACK(box,named(label("Gentoo Heritage"),"statusbar"),FALSE,0);
     navigate(NULL,NULL);
 }
+// Let SXWM finish framing the window before reserving room beside the launcher.
+static gboolean position_center(gpointer data) {
+    if(windows[0]!=data) return G_SOURCE_REMOVE;
+    int width,height;
+    GdkRectangle m=area();
+    gtk_window_get_size(GTK_WINDOW(data),&width,&height);
+    if(m.width>=width+534 && m.height>=height+140)
+        gtk_window_move(GTK_WINDOW(data),m.x+m.width-width-52,m.y+(m.height-height)/2-10);
+    return G_SOURCE_REMOVE;
+}
 void show_settings(gboolean power) {
     static const char *actions[][3]={
         {"Lock","system-lock-screen","i3lock -c 101010"},{"Suspend","system-suspend","!Suspend"},
@@ -207,6 +219,7 @@ void show_settings(gboolean power) {
     if(!power) {
         settings(w);
         gtk_widget_show_all(w);
+        g_timeout_add_full(G_PRIORITY_DEFAULT,100,position_center,g_object_ref(w),g_object_unref);
         return;
     }
     gtk_container_set_border_width(GTK_CONTAINER(w),14);

@@ -167,7 +167,7 @@ void show_menu(void) {
     apps=g_list_sort(g_app_info_get_all(),compare);
     menu=glass("heritage",GTK_WINDOW_POPUP);
     gtk_window_set_title(GTK_WINDOW(menu),"Heritage Launcher");
-    gtk_window_set_default_size(GTK_WINDOW(menu),460,470);
+    gtk_window_set_default_size(GTK_WINDOW(menu),460,476);
     gtk_widget_set_app_paintable(menu,TRUE);
     Widget *overlay=gtk_overlay_new(),*outer=named(V(5),"shell"),*body=H(10);
     ADD(menu,overlay);
@@ -196,6 +196,7 @@ void show_menu(void) {
     PACK(left,switcher,FALSE,0);
     search=gtk_search_entry_new();
     gtk_entry_set_placeholder_text(GTK_ENTRY(search),"Search installed apps");
+    gtk_entry_set_input_hints(GTK_ENTRY(search),GTK_INPUT_HINT_NO_SPELLCHECK);
     PACK(left,search,FALSE,0);
     profile(overlay,right);
     shortcut(right,"Home","home","user-home",NULL,HOME);
@@ -240,7 +241,7 @@ void show_menu(void) {
     GdkRectangle m=area();
     int width,height;
     gtk_window_get_size(GTK_WINDOW(menu),&width,&height);
-    gtk_window_move(GTK_WINDOW(menu),m.x+9,MAX(m.y+6,m.y+m.height-height-85));
+    gtk_window_move(GTK_WINDOW(menu),m.x+9,MAX(m.y+6,m.y+m.height-height-94));
     seat=gdk_display_get_default_seat(gdk_display_get_default());
     grabbed=gdk_seat_grab(seat,gtk_widget_get_window(menu),GDK_SEAT_CAPABILITY_ALL,TRUE,NULL,NULL,NULL,NULL)==GDK_GRAB_SUCCESS;
     if(!grabbed) gdk_window_focus(gtk_widget_get_window(menu),GDK_CURRENT_TIME);

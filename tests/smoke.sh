@@ -37,15 +37,11 @@ xdotool key Return
 for i in {1..20};do test ! -e "$HOME/test-launched" || break; sleep .1; done
 test -e "$HOME/test-launched"
 echo "Launcher search, application launch and notification replacement passed"
-heritage-shell power
-sleep .4
-xwininfo -root -tree | grep -i "Gentoo Heritage .* Power"
-wmctrl -c "Gentoo Heritage — Power" || true
-st -t "st — Suckless Terminal" -g 88x18 &
+st -t "st — Suckless Terminal" -g 88x18 -e env HOME="$HOME" PS1='\[\e[1;32m\]\u\[\e[0m\] ~ $ ' bash --noprofile --norc -i &
 sleep .6
 term=$(xdotool search --onlyvisible --name 'Suckless Terminal' | head -1)
 xdotool windowmove "$term" 383 48
-xdotool type --window "$term" 'ls ~/.local/bin/heritage-*'
+xdotool type --window "$term" 'ls -1 shell/'
 xdotool key --window "$term" Return
 sleep .4
 heritage-shell settings
@@ -53,12 +49,14 @@ sleep 2
 kill -0 "$session"
 xwininfo -root -tree | grep -i 'system settings'
 settings=$(xdotool search --onlyvisible --name 'Gentoo System Settings' | head -1)
-xdotool windowmove "$settings" 504 116
 sleep .4
-xdotool mousemove --window "$settings" 71 126 click 1
+xdotool mousemove --window "$settings" 71 130 click 1
 sleep .3
-xdotool mousemove --window "$settings" 70 87 click 1
-xdotool mousemove 1130 690
+xwininfo -root -tree | grep -i "Gentoo System Settings .* Appearance"
+xdotool mousemove --window "$settings" 70 98 click 1
+sleep .3
+xwininfo -root -tree | grep -i '"Gentoo System Settings"'
+xdotool mousemove 1127 694
 notify-send -i network-wired -t 5000 'Network' 'Connected to the network'
 heritage-shell menu
 sleep 2
@@ -67,6 +65,9 @@ scrot "$PWD/session-test.png"
 xdotool key Escape
 sleep .3
 if xwininfo -root -tree | grep -i "Heritage Launcher";then exit 1;fi
+heritage-shell power
+sleep .4
+xwininfo -root -tree | grep -i "Gentoo Heritage .* Power"
 heritage-shell help
 cat "$HOME/.local/state/heritage/session.log"
 if grep -E 'Traceback|Segmentation fault|CRITICAL|assertion failed' "$HOME/.local/state/heritage/session.log"; then exit 1;fi
