@@ -1,0 +1,48 @@
+# XRender and Xft prototype
+
+The experimental branch keeps Xlib for windows and input, Clay for layout, and Picom for compositing. XRender draws the shell into an ARGB pixmap. Xft measures and draws text. SXWM still draws its own title bars. Picking the GLX Picom profile does not change the shell renderer.
+
+## What changed
+
+- Each mapped view keeps its pixmap, graphics context and Xft draw target. Expose events copy the damaged rectangle. Input and data changes still redraw the affected view.
+- Rounded corners and outlines use a bounded cache of antialiased A8 masks. The orb uses a radial gradient. Reflections and icon textures are cached with their GdkPixbuf images.
+- The open launcher keeps an extra pixmap for the static glass and profile art. At 450 × 478 this costs about 840 KiB of server storage. The cache is released on close or resize. Wallpaper and windows remain live behind the glass.
+- Text uses grayscale antialiasing. The new code handles UTF-8 prefix measurement, clipping, basic wrapping, ellipses, shadows and selection. It lacks Pango's complex shaping, bidirectional layout and automatic font fallback. Test your preferred language before switching.
+- This build needs XRender 0.10 or later and a 32-bit ARGB visual. The shell does not link Cairo, Pango, GTK or GDK. The SVG loader, other apps and desktop profile can still use these libraries separately.
+
+## Comparing the builds
+
+The [reference](https://github.com/Dequanjae/gentoo-heritage/commit/c28bf0a684b88a0cdaca2dd8e61c992970cd4849) uses Cairo and Pango. Both revisions run the same [harness](../tests/redraw.c) on one 1280 × 800 Xvfb server without Picom. Each surface gets ten warm-up redraws, then five batches of 100 full redraws with an XSync after each. Each process reports the median batch time per redraw. The order is reference, candidate, candidate, reference.
+
+[Xvfb test run](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53177746840) for [b0855fa](https://github.com/Dequanjae/gentoo-heritage/commit/b0855fa48c742c8da7cba69d7e589c5fa9280311). Each column is a separate process.
+
+| Measurement | Reference 1 | Candidate 1 | Candidate 2 | Reference 2 |
+| --- | ---: | ---: | ---: | ---: |
+| Dock, µs | 326.38 | 181.76 | 181.90 | 422.73 |
+| Settings, µs | 617.92 | 366.74 | 316.45 | 553.15 |
+| Launcher, µs | 2760.48 | 302.75 | 290.07 | 2898.53 |
+| Peak client RSS, KiB | 26544 | 24248 | 24448 | 26696 |
+
+The launcher benefits most from retaining the glass and profile background. The [earlier prototype](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53177406305) without that cache took 2363–2417 µs per launcher redraw on a different runner. Treat cross-run figures as indicative only.
+
+These measurements include the new caching strategy. They describe steady-state redraws, not startup, input latency, display refresh rate or NVIDIA performance. Peak client RSS excludes X server allocations, Picom and GPU memory.
+
+To reproduce, use a separate reference checkout with both sets of build dependencies available. The comparison needs Xvfb and xauth. Only the reference needs Cairo and Pango development files.
+
+~~~bash
+git worktree add --detach ../heritage-reference c28bf0a684b88a0cdaca2dd8e61c992970cd4849
+bash tests/redraw.sh ../heritage-reference
+~~~
+
+## Try the prototype
+
+From a clean checkout with the core dependencies installed, run as your desktop user.
+
+~~~bash
+git fetch origin
+git switch dev/xrender-xft
+git pull --ff-only origin dev/xrender-xft
+bash install.sh user
+~~~
+
+Restart Heritage from a free TTY. To revert, run the installer and choose 10 to restore the earlier deployment, then switch the checkout back to main.

@@ -6,8 +6,8 @@ The reference target is amd64 glibc with the Gentoo 23.0 desktop profile, OpenRC
 
 ~~~bash
 git fetch origin
-git switch main
-git pull --ff-only origin main
+git switch dev/xrender-xft
+git pull --ff-only origin dev/xrender-xft
 bash install.sh
 ~~~
 

@@ -1,16 +1,16 @@
 # Desktop guide
 
-*Captured at 1280 × 800 by the [Xvfb session test](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53174975047) on [f4b85c5](https://github.com/Dequanjae/gentoo-heritage/commit/f4b85c5efb31af3c4986edef244807a24f85e459). This capture uses XRender. The test account is named runner. The network message is a test notification. Your profile, wallpaper, available applications and icons will vary.*
+*Captured at 1280 × 800 by the [Xvfb session test](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53177746840) on [b0855fa](https://github.com/Dequanjae/gentoo-heritage/commit/b0855fa48c742c8da7cba69d7e589c5fa9280311). This capture uses XRender. The test account is named runner. The network message is a test notification. Your profile, wallpaper, available applications and icons will vary.*
 
 ## Using the Clay launcher
 
-Xlib creates the windows and handles input. Clay computes control positions, Cairo draws the glass and icons, and Pango measures and renders the text. The shell uses the same rectangles for painting and hit testing. The Clay header ships with the source.
+Xlib creates the windows and handles input. Clay computes control positions, XRender composites the glass and icons, and Xft measures and draws the text. See the [renderer notes](renderer.md) for current text limitations. The shell uses the same rectangles for painting and hit testing. The Clay header ships with the source.
 
-GLib runs the event loop, GIO provides D-Bus and application discovery, and the standalone GdkPixbuf library decodes images. The build checks the shell linkage in CI and rejects GTK and GDK. Independent programs such as GIMP, LXAppearance and the optional LightDM GTK greeter can still install GTK. Leave those groups out if you want a minimal setup. Existing system libraries and user themes are left in place.
+GLib runs the event loop, GIO provides D-Bus and application discovery, and the standalone GdkPixbuf library decodes images. The build checks the shell linkage in CI and rejects GTK, GDK, Cairo and Pango. Independent programs such as GIMP, LXAppearance and the optional LightDM GTK greeter can still install GTK. Leave those groups out if you want a minimal setup. Existing system libraries and user themes are left in place.
 
 Type to search. Use Ctrl+A to select all, Shift+arrows to extend the selection and Ctrl+V to paste plain UTF-8 text up to 1 KiB. Move through results with the arrow keys, Page Up, Page Down or the scroll wheel. Tab and Shift+Tab cycle through shortcuts and controls. Enter activates the selection and Escape closes the launcher. These custom controls lack individual screen reader roles. The shell uses the first Xinerama screen, requires an ARGB visual and uses pixel dimensions without automatic HiDPI scaling.
 
-The GLX configuration repaints the full frame to avoid stale pixels behind the glass. This can increase GPU work. XRender is also available.
+The GLX configuration repaints the full frame to avoid stale pixels behind the glass. This can increase GPU work. Picom can also use its XRender backend. The shell uses XRender with either compositor backend.
 
 ## Desktop features
 
@@ -43,10 +43,10 @@ The GLX configuration repaints the full frame to avoid stale pixels behind the g
 
 ## Build and verification
 
-The [C sources](https://github.com/Dequanjae/gentoo-heritage/tree/main/shell) build with `bash install.sh build shell`. The window manager is built separately by `bash install.sh build sxwm` from SXWM revision `f121814` with the included Vista titlebar patch. Run `bash install.sh check` as a regular user for the installer, renderer and recovery tests.
+The [C sources](https://github.com/Dequanjae/gentoo-heritage/tree/dev/xrender-xft/shell) build with `bash install.sh build shell`. The window manager is built separately by `bash install.sh build sxwm` from SXWM revision `f121814` with the included Vista titlebar patch. Run `bash install.sh check` as a regular user for the installer, renderer and recovery tests.
 
-- [Ubuntu/Xvfb](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53174975047) compiled both programs, launched the session and tested the launcher with mouse and keyboard input, checked the rendered panel contrast on XRender and software GLX, and exercised notifications and settings.
-- [Gentoo OpenRC](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53173418661) resolved core with the dummy X driver. The stock repository lacked Steam. The NVIDIA probe hit the expected kernel exclusion on a kernel-free stage. Physical GPU operation, suspend and EFISTUB boot still require hardware testing.
+- [Ubuntu/Xvfb](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53177746840) compiled both programs, launched the session and tested the launcher with mouse and keyboard input, checked the rendered panel contrast on XRender and software GLX, and exercised notifications and settings.
+- [Gentoo OpenRC](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53177406249) resolved core with the dummy X driver. The stock repository lacked Steam. The NVIDIA probe hit the expected kernel exclusion on a kernel-free stage. Physical GPU operation, suspend and EFISTUB boot still require hardware testing.
 
 ## Assets and credits
 

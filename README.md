@@ -1,15 +1,17 @@
 # Gentoo Heritage
 
-A Black Glass desktop for **Gentoo amd64, OpenRC and X11**. Patched SXWM draws the glass window frames and application icons. The C shell uses Xlib, Clay, Cairo and Pango, with Picom for blur.
+A Black Glass desktop for **Gentoo amd64, OpenRC and X11**. Patched SXWM draws the glass window frames and application icons. The C shell uses Xlib, Clay, XRender and Xft, with Picom for blur.
 
 ![Running Heritage session with the launcher, title-bar icons, Settings and Larry](preview/Heritage-C-Shell.png)
+
+**Experimental renderer** · [Stable desktop on main](https://github.com/Dequanjae/gentoo-heritage/tree/main) · [Comparison and limitations](docs/renderer.md)
 
 ## Install
 
 From a working Gentoo terminal, run as your **regular desktop user** with Git, Python 3 and sudo or doas available.
 
 ~~~bash
-git clone https://github.com/Dequanjae/gentoo-heritage.git
+git clone --branch dev/xrender-xft https://github.com/Dequanjae/gentoo-heritage.git
 cd gentoo-heritage
 bash install.sh
 ~~~
