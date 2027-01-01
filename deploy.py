@@ -17,6 +17,7 @@ def paths(xinit=False,binary=Path("build/sxwm/sxwm")):
                      ('personal/cursors',Path('.icons'))]:
         for f in sorted(Path(src).rglob('*')):
             if f.is_file() and '__pycache__' not in f.parts:
+                if dst==BASE/'shell' and f.suffix not in ('.css','.ini'): continue
                 if f.name=='profile.ini':
                     target=Path('.config/heritage/profile.ini')
                     if not (HOME/target).exists(): yield f,target
@@ -46,7 +47,7 @@ def restore(backup):
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
-def install(xinit,binary):
+def install(xinit,binary,shell=Path("build/heritage-shell")):
     # Record only files that were actually installed. A local customization
     # stays active and the new upstream version is stored in the backup.
     registry=Path('.local/state/heritage/installed.json')
@@ -54,7 +55,9 @@ def install(xinit,binary):
     # v3 predates the registry. Upgrade its exact stock keybinding only.
     old.setdefault('.config/sxwmrc','dd2901b774c6e6bb8b2eb57b9b5fe065f2a5ab6cb19d26e01f3bae924948c99d')
     records=dict(old)
+    if not shell.is_file() or not os.access(shell, os.X_OK): raise SystemExit('Build the native shell first')
     plan=list(paths(xinit,binary))
+    plan.append((shell,Path('.local/bin/heritage-shell')))
     if not os.access(plan[0][0],os.X_OK): raise SystemExit('Build SXWM first')
     STATE.mkdir(parents=True,mode=0o700,exist_ok=True)
     backup=Path(tempfile.mkdtemp(prefix=time.strftime('%Y%m%d-%H%M%S-'),dir=STATE))
@@ -66,7 +69,10 @@ def install(xinit,binary):
         if target.is_dir(): raise IsADirectoryError(target)
         had=target.exists() or target.is_symlink()
         if had and (rel.parts[0] != '.local' or (BASE in rel.parents and (BASE/'shell' not in rel.parents or rel.suffix=='.css'))):
-            if rel.name!='.xinitrc' and (target.is_symlink() or digest(target) not in (old.get(str(rel)),digest(src))):
+            stock = str(rel)=='.config/sxwmrc' and not target.is_symlink() and digest(target) in (
+                '1511e558d0e4aa50ebe21651f249100d2f2c68968adbdc4659710ebe28b96ed0',
+                'dd2901b774c6e6bb8b2eb57b9b5fe065f2a5ab6cb19d26e01f3bae924948c99d')
+            if not stock and rel.name!='.xinitrc' and (target.is_symlink() or digest(target) not in (old.get(str(rel)),digest(src))):
                 copy(src,backup/'incoming'/rel)
                 print('Preserved local',rel,'— review',backup/'incoming'/rel)
                 continue
@@ -96,7 +102,8 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('--xinitrc',action='store_true')
     parser.add_argument('--restore',type=Path)
+    parser.add_argument('--shell',type=Path,default=Path('build/heritage-shell'))
     parser.add_argument('--binary',type=Path,default=Path('build/sxwm/sxwm'))
     args=parser.parse_args()
     if args.restore: restore(args.restore)
-    else: install(args.xinitrc,args.binary)
+    else: install(args.xinitrc,args.binary,args.shell)

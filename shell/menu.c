@@ -1,0 +1,223 @@
+#include "heritage.h"
+
+static Widget *menu,*status,*heading,*list,*search;
+static gboolean all,grabbed;
+static GList *apps;
+static GdkSeat *seat;
+
+void dismiss_menu(void) {
+    if(!menu) return;
+    if(grabbed) gdk_seat_ungrab(seat);
+    grabbed=FALSE;
+    g_clear_pointer(&menu,gtk_widget_destroy);
+    g_list_free_full(apps,g_object_unref);
+    apps=NULL;
+}
+void menu_error(const char *text) {
+    if(menu) gtk_label_set_text(GTK_LABEL(status),text);
+    else message(text);
+}
+static gboolean key(Widget *w,GdkEventKey *e,gpointer data) {
+    if(e->keyval!=GDK_KEY_Escape) return FALSE;
+    dismiss_menu();
+    return TRUE;
+}
+static gboolean outside(Widget *w,GdkEventButton *e,gpointer data) {
+    int x,y,width,height;
+    gtk_window_get_position(GTK_WINDOW(w),&x,&y);
+    gtk_window_get_size(GTK_WINDOW(w),&width,&height);
+    if(e->x_root>=x && e->y_root>=y && e->x_root<x+width && e->y_root<y+height) return FALSE;
+    dismiss_menu();
+    return TRUE;
+}
+static void activate(GtkListBox *box,GtkListBoxRow *row,gpointer data) {
+    if(!row) return;
+    GAppInfo *app=g_object_get_data(G_OBJECT(row),"app");
+    const char *command=g_object_get_data(G_OBJECT(row),"cmd");
+    if(command) run(command,NULL);
+    else if(app) {
+        g_autoptr(GError) error=NULL;
+        if(g_app_info_launch(app,NULL,NULL,&error)) dismiss_menu();
+        else menu_error(error?error->message:"Unable to launch application");
+    }
+}
+static void enter(void) {
+    activate(GTK_LIST_BOX(list),gtk_list_box_get_selected_row(GTK_LIST_BOX(list)),NULL);
+}
+static void add_row(const char *name,Widget *icon,GAppInfo *app,const char *cmd) {
+    Widget *row=gtk_list_box_row_new(),*line=H(10),*title=label(name);
+    gtk_label_set_ellipsize(GTK_LABEL(title),PANGO_ELLIPSIZE_END);
+    PACK(line,icon,FALSE,0);
+    PACK(line,title,TRUE,0);
+    ADD(row,line);
+    g_object_set_data(G_OBJECT(row),"app",app);
+    g_object_set_data(G_OBJECT(row),"cmd",(gpointer)cmd);
+    ADD(list,row);
+}
+static gint compare(gconstpointer a,gconstpointer b) {
+    return g_utf8_collate(g_app_info_get_display_name((GAppInfo *)a),g_app_info_get_display_name((GAppInfo *)b));
+}
+static void populate(void) {
+    clear_box(list);
+    g_autofree char *term=g_utf8_casefold(gtk_entry_get_text(GTK_ENTRY(search)),-1);
+    g_strstrip(term);
+    gtk_label_set_text(GTK_LABEL(heading),*term?"Search results":all?"All applications":"Favorites");
+    if(!all && !*term) {
+        for(unsigned i=0;i<G_N_ELEMENTS(favorites);i++) {
+            const App *a=&favorites[i];
+            if(resolve(a->command)) add_row(a->title,image(a->key,a->fallback,26),NULL,a->command);
+        }
+    } else {
+        g_auto(GStrv) words=g_strsplit_set(term," \t",-1);
+        for(GList *p=apps;p;p=p->next) {
+            GAppInfo *app=p->data;
+            if(!g_app_info_should_show(app)) continue;
+            const char *name=g_app_info_get_display_name(app);
+            const char *desc=g_app_info_get_description(app),*exe=g_app_info_get_executable(app);
+            g_autofree char *text=g_strjoin(" ",name,desc?desc:"",exe?exe:"",NULL);
+            g_autofree char *fold=g_utf8_casefold(text,-1);
+            gboolean match=TRUE;
+            for(int i=0;words[i];i++) if(!strstr(fold,words[i])) match=FALSE;
+            if(!match) continue;
+            GIcon *icon=g_app_info_get_icon(app);
+            add_row(name,icon?gtk_image_new_from_gicon(icon,GTK_ICON_SIZE_LARGE_TOOLBAR):
+                image(NULL,"application-x-executable",26),app,NULL);
+        }
+    }
+    GtkListBoxRow *first=gtk_list_box_get_row_at_index(GTK_LIST_BOX(list),0);
+    if(first) gtk_list_box_select_row(GTK_LIST_BOX(list),first);
+    else ADD(list,label("No matching apps"));
+    gtk_widget_show_all(list);
+}
+static void toggle(GtkButton *b,gpointer data) {
+    all=!all;
+    gtk_entry_set_text(GTK_ENTRY(search),"");
+    gtk_button_set_label(b,all?"‹  Favorites":"All applications  ›");
+    populate();
+}
+static void folder(Widget *w,gpointer path) {
+    if(g_file_test(path,G_FILE_TEST_IS_DIR)) run("xfe",path);
+    else menu_error("Folder not found");
+}
+static void shortcut(Widget *box,const char *title,const char *key,const char *fallback,const char *cmd,const char *path) {
+    Widget *line=H(8);
+    PACK(line,image(key,fallback,20),FALSE,0);
+    PACK(line,label(title),TRUE,0);
+    Widget *b=named(button(line,NULL,NULL,NULL),"shortcut");
+    if(path) {
+        char *copy=g_strdup(path);
+        g_object_set_data_full(G_OBJECT(b),"path",copy,g_free);
+        ON(b,"clicked",folder,copy);
+    } else ON(b,"clicked",perform,(gpointer)cmd);
+    PACK(box,b,FALSE,0);
+}
+static void profile(Widget *overlay,Widget *right) {
+    g_autoptr(GKeyFile) cfg=g_key_file_new();
+    g_autofree char *file=g_build_filename(prefs,"profile.ini",NULL);
+    g_key_file_load_from_file(cfg,file,G_KEY_FILE_NONE,NULL);
+    g_autofree char *name=g_key_file_get_string(cfg,"Profile","name",NULL);
+    g_autofree char *avatar=g_key_file_get_string(cfg,"Profile","avatar",NULL);
+    if(avatar) g_strstrip(avatar);
+    g_autofree char *path=(!avatar || !*avatar)?g_build_filename(HOME,".face",NULL):
+        g_str_has_prefix(avatar,"~/")?g_build_filename(HOME,avatar+2,NULL):g_strdup(avatar);
+    g_autoptr(GdkPixbuf) photo=gdk_pixbuf_new_from_file_at_scale(path,64,64,TRUE,NULL);
+    Widget *tile=named(H(0),"profile"),*img=photo?gtk_image_new_from_pixbuf(photo):image("gentoo","avatar-default",64);
+    gtk_widget_set_size_request(img,64,64);
+    ADD(tile,img);
+    gtk_widget_set_halign(tile,GTK_ALIGN_END);
+    gtk_widget_set_valign(tile,GTK_ALIGN_START);
+    gtk_widget_set_margin_end(tile,72);
+    gtk_widget_set_margin_top(tile,2);
+    gtk_overlay_add_overlay(GTK_OVERLAY(overlay),tile);
+    const char *account=g_get_real_name();
+    if(!account || !strcmp(account,"Unknown") || !*account) account=g_get_user_name();
+    Widget *user=named(gtk_label_new(name && *g_strstrip(name)?name:account),"username");
+    gtk_label_set_max_width_chars(GTK_LABEL(user),17);
+    gtk_label_set_ellipsize(GTK_LABEL(user),PANGO_ELLIPSIZE_END);
+    gtk_widget_set_margin_top(user,36);
+    PACK(right,user,FALSE,0);
+}
+static void logout(GtkButton *b,gpointer data) {
+    if(!g_object_get_data(G_OBJECT(b),"armed")) {
+        g_object_set_data(G_OBJECT(b),"armed",GINT_TO_POINTER(1));
+        gtk_button_set_label(b,"Confirm logout");
+        menu_error("Ends this sxwm session. Save open work first.");
+    } else run("xdotool sleep 0.2 key --clearmodifiers super+shift+e",NULL);
+}
+void show_menu(void) {
+    if(menu) { dismiss_menu(); return; }
+    all=FALSE;
+    apps=g_list_sort(g_app_info_get_all(),compare);
+    menu=glass("heritage",GTK_WINDOW_POPUP);
+    gtk_window_set_title(GTK_WINDOW(menu),"Heritage Launcher");
+    gtk_window_set_default_size(GTK_WINDOW(menu),520,480);
+    gtk_widget_set_app_paintable(menu,TRUE);
+    Widget *overlay=gtk_overlay_new(),*outer=named(V(8),"shell"),*body=H(10);
+    ADD(menu,overlay);
+    gtk_widget_set_margin_top(outer,38);
+    ADD(overlay,outer);
+    PACK(outer,body,TRUE,0);
+    Widget *left=named(V(5),"applications"),*right=named(V(5),"places");
+    gtk_widget_set_size_request(left,282,-1);
+    gtk_widget_set_size_request(right,192,-1);
+    PACK(body,left,TRUE,0);
+    PACK(body,right,FALSE,0);
+    heading=named(label("Favorites"),"section");
+    PACK(left,heading,FALSE,0);
+    Widget *scroll=gtk_scrolled_window_new(NULL,NULL);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);
+    gtk_widget_set_size_request(scroll,-1,306);
+    list=gtk_list_box_new();
+    ADD(scroll,list);
+    PACK(left,scroll,TRUE,0);
+    Widget *switcher=named(gtk_button_new_with_label("All applications  ›"),"allapps");
+    PACK(left,switcher,FALSE,0);
+    search=gtk_search_entry_new();
+    gtk_entry_set_placeholder_text(GTK_ENTRY(search),"Search installed apps");
+    PACK(left,search,FALSE,0);
+    profile(overlay,right);
+    shortcut(right,"Home","home","user-home",NULL,HOME);
+    const char *dirs[]={"Documents","Downloads","Pictures"};
+    const char *icons[]={"folder-documents","folder-download","folder-pictures"};
+    GUserDirectory kinds[]={G_USER_DIRECTORY_DOCUMENTS,G_USER_DIRECTORY_DOWNLOAD,G_USER_DIRECTORY_PICTURES};
+    for(int i=0;i<3;i++) {
+        const char *path=g_get_user_special_dir(kinds[i]);
+        g_autofree char *fallback=g_build_filename(HOME,dirs[i],NULL);
+        shortcut(right,dirs[i],dirs[i],icons[i],NULL,path?path:fallback);
+    }
+    shortcut(right,"File system","root","drive-harddisk",NULL,"/");
+    PACK(right,gtk_separator_new(GTK_ORIENTATION_HORIZONTAL),FALSE,2);
+    PACK(right,named(label("Quick settings"),"quick"),FALSE,0);
+    shortcut(right,"Network","network","network-wireless","nm-connection-editor",NULL);
+    shortcut(right,"Sound","Sound","audio-volume-high","pavucontrol",NULL);
+    shortcut(right,"Display","Display","video-display","arandr",NULL);
+    shortcut(right,"Appearance","Appearance","preferences-desktop-theme","lxappearance",NULL);
+    shortcut(right,"System Settings","settings","preferences-system","@settings",NULL);
+    shortcut(right,"Ask Larry","larry-face","help-browser","@Help",NULL);
+    shortcut(right,"Power","Power","system-shutdown","@power",NULL);
+    Widget *footer=named(H(7),"footer");
+    status=named(label(""),"status");
+    gtk_label_set_line_wrap(GTK_LABEL(status),TRUE);
+    gtk_label_set_max_width_chars(GTK_LABEL(status),32);
+    PACK(footer,status,TRUE,0);
+    PACK(footer,button(label("End session"),NULL,G_CALLBACK(logout),NULL),FALSE,0);
+    PACK(footer,button(label("Lock"),NULL,G_CALLBACK(perform),"i3lock -c 101010"),FALSE,0);
+    PACK(outer,footer,FALSE,0);
+    ON(list,"row-activated",activate,NULL);
+    ON(search,"changed",populate,NULL);
+    ON(search,"activate",enter,NULL);
+    ON(switcher,"clicked",toggle,NULL);
+    ON(menu,"key-press-event",key,NULL);
+    gtk_widget_add_events(menu,GDK_BUTTON_PRESS_MASK);
+    ON(menu,"button-press-event",outside,NULL);
+    populate();
+    gtk_widget_show_all(menu);
+    gtk_widget_grab_focus(search);
+    GdkRectangle m=area();
+    int width,height;
+    gtk_window_get_size(GTK_WINDOW(menu),&width,&height);
+    gtk_window_move(GTK_WINDOW(menu),m.x+6,MAX(m.y+6,m.y+m.height-height-64));
+    seat=gdk_display_get_default_seat(gdk_display_get_default());
+    grabbed=gdk_seat_grab(seat,gtk_widget_get_window(menu),GDK_SEAT_CAPABILITY_ALL,TRUE,NULL,NULL,NULL,NULL)==GDK_GRAB_SUCCESS;
+    if(!grabbed) gdk_window_focus(gtk_widget_get_window(menu),GDK_CURRENT_TIME);
+}

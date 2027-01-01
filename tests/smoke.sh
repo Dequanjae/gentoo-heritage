@@ -15,17 +15,14 @@ for i in {1..40};do
 done
 gdbus call --session --dest org.gentoo.Heritage --object-path /org/gentoo/Heritage --method org.gentoo.Heritage.Show
 notify-send 'Gentoo Heritage' 'Testing Larry'
-python3 "$HOME/.local/share/heritage/shell/control.py" &
-settings=$!
+heritage-shell settings
 sleep 2
-kill -0 "$session" "$settings"
+kill -0 "$session"
 xwininfo -root -tree | grep -i 'system settings'
-python3 "$HOME/.local/share/heritage/shell/menu.py" &
-menu=$!
+heritage-shell menu
 sleep 2
-kill -0 "$menu"
+xwininfo -root -tree | grep -i "Heritage Launcher"
 scrot "$PWD/session-test.png"
 cat "$HOME/.local/state/heritage/session.log"
-if grep -E 'Traceback|Segmentation fault' "$HOME/.local/state/heritage/session.log"; then exit 1;fi
-kill "$settings" "$menu" || true
+if grep -E 'Traceback|Segmentation fault|CRITICAL|assertion failed' "$HOME/.local/state/heritage/session.log"; then exit 1;fi
 RUN

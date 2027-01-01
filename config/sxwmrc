@@ -19,7 +19,7 @@ start_fullscreen        : "mpv"
 # The session wrapper starts the shell.
 
 # Windows-like keys
-bind : mod + d : "python3 $HOME/.local/share/heritage/shell/menu.py"
+bind : mod + d : "$HOME/.local/bin/heritage-shell menu"
 bind : mod + r : "rofi -config $HOME/.local/share/heritage/rofi/config.rasi -show run"
 bind : mod + e : "xfe"
 bind : mod + Return : "$HOME/.local/bin/heritage-terminal"

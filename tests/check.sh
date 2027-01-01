@@ -9,7 +9,6 @@ import ast,pathlib
 for folder in ('config','tests'):
  for p in pathlib.Path(folder).rglob('*.py'):ast.parse(p.read_text())
 PY
-python3 config/sxwm/heritage/menu.py --check
 python3 tests/installer_test.py
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -19,16 +18,20 @@ if [ -d personal ]; then cp -r personal "$tmp/repo/";fi
 cd "$tmp/repo"
 export HOME="$tmp/home"
 cp /bin/true build/sxwm/sxwm
+cp /bin/true build/heritage-shell
 echo old > "$HOME/.config/sxwmrc"
 echo original > "$HOME/.xinitrc"
 python3 deploy.py --xinitrc
 test -x "$HOME/.local/bin/heritage-sxwm"
-test -e "$HOME/.local/share/heritage/shell/dock.py"
+test -x "$HOME/.local/bin/heritage-shell"
+test -e "$HOME/.local/share/heritage/shell/dock.css"
+test ! -e "$HOME/.local/share/heritage/shell/dock.py"
 cmp xinitrc "$HOME/.xinitrc"
 python3 deploy.py --restore "$HOME"/.local/state/heritage/backups/*
 grep -qx original "$HOME/.xinitrc"
 grep -qx old "$HOME/.config/sxwmrc"
 test ! -e "$HOME/.local/bin/heritage-sxwm"
+test ! -e "$HOME/.local/bin/heritage-shell"
 echo 'Staged deployment and rollback passed.'
 python3 - <<'PY'
 from pathlib import Path

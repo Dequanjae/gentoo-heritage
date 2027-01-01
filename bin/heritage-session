@@ -16,7 +16,6 @@ cleanup(){ for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || :; done; }
 trap cleanup EXIT
 trap 'exit 0' INT TERM HUP
 picom --config "$base/picom/${HERITAGE_PICOM:-picom}.conf" & pids+=($!)
-"$base/shell/wallpaper.sh" & pids+=($!)
-python3 "$base/shell/dock.py" & pids+=($!)
+"$HOME/.local/bin/heritage-shell" & pids+=($!)
 "$HOME/.local/bin/heritage-sxwm" & wm=$!; pids+=($wm)
 wait "$wm"
