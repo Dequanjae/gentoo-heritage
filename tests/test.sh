@@ -4,6 +4,8 @@ set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+cc -std=c11 -O2 -Wall -Wextra -Wno-unused-parameter "$here/tests/launcher-layout.c" "$here/shell/launcher_layout.c" -lm -o "$tmp/launcher-layout"
+"$tmp/launcher-layout"
 git -C "$tmp" apply --numstat "$here/patches/vista-titlebars.patch"
 # Extract the actual renderer header from the distributable patch.
 awk '/^diff --git a\/amethyst_render\.h / {inside=1;next}

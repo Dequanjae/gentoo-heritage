@@ -2,14 +2,25 @@
 
 A Black Glass desktop for Gentoo Linux, built around [SXWM](https://github.com/uint23/sxwm), X11 and Picom. A violet Gentoo orb opens the launcher. Larry, the cow at the other end of the panel, keeps track of notifications.
 
-**The native C desktop is on [`dev/c-shell`](https://github.com/Dequanjae/gentoo-heritage/tree/dev/c-shell).** The default `main` branch still ships the original Python desktop. The screenshot and installation instructions below cover the C branch.
+**The default desktop uses a native C shell with [Clay v0.14](vendor/clay/README.md) for the application launcher.** GTK 3 still hosts the launcher and other shell windows.
 
-![Heritage running on X11 with the profile launcher, System Settings, Black Glass dock and a notification from Larry](preview/Heritage-C-Shell.png)
+![Heritage running on X11 with the Clay launcher, System Settings, Black Glass dock and a notification from Larry](preview/Heritage-C-Shell.png)
 
-*Captured at 1280 × 1024 by the [Xvfb session test](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53124992105) on [ebda52c](https://github.com/Dequanjae/gentoo-heritage/commit/ebda52c303110af35978e794a62409828ef01ea4). The test account is named runner. Your profile, wallpaper, available applications and icons will vary.*
+*Captured at 1280 × 800 by the [Xvfb session test](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53130274038) on [d31e6cc](https://github.com/Dequanjae/gentoo-heritage/commit/d31e6cca9d92a186eb7d229afcf85b067ad964c2). This capture uses software GLX. The test account is named runner. The network message is a test notification. Your profile, wallpaper, available applications and icons will vary.*
 
-## What's new
+## Using the Clay launcher
 
+Clay lays out the favorites, search field, profile and shortcuts. Cairo and Pango draw the interface using the same coordinates as the mouse controls. GTK 3 hosts the popup, handles text input and runs the rest of the shell. The Clay header ships with the source and needs no extra Portage package.
+
+Type to search. Move through results with the arrow keys, Page Up, Page Down or the scroll wheel. Tab and Shift+Tab cycle through shortcuts and controls. Enter activates the selection and Escape closes the launcher. The custom rows lack individual screen reader controls in this version.
+
+The GLX configuration repaints the full frame to avoid stale pixels behind the glass. This can increase GPU work. XRender is also available.
+
+## Desktop features
+
+- Picom blurs the backdrop using Dual Kawase on GLX or Gaussian blur on XRender. The launcher and orb use shaped edges.
+- The glass launcher has a raised silver avatar, classic icon artwork and a compact favorites list. Shortcuts for optional apps stay visible. Launching a missing app displays a message.
+- Click the clock to open the six-category Control centre. Choose Appearance to change the slideshow interval or Notifications & Larry to silence pop-ups. Click a compact notification to open Larry’s full inbox.
 - One resident C process, `heritage-shell`, runs the dock, desktop shortcuts, searchable launcher, settings, power controls, notification inbox and wallpaper rotation.
 - GTK 3, Cairo, GIO and X11 handle the interface. The shell no longer needs Python, PyGObject, Pycairo or xprop. Python 3 still handles installation and rollback.
 - The installer checks Portage dependencies before compiling. It offers scoped XFE and FOX fixes, requests approval for licenses and separates optional applications from the core desktop.
@@ -22,7 +33,7 @@ The target is **Gentoo amd64, glibc, OpenRC, X11** with the `default/linux/amd64
 ### New checkout
 
 ```bash
-git clone --branch dev/c-shell https://github.com/Dequanjae/gentoo-heritage.git
+git clone https://github.com/Dequanjae/gentoo-heritage.git
 cd gentoo-heritage
 ```
 
@@ -32,9 +43,11 @@ Save local changes before switching branches. From the repository directory run
 
 ```bash
 git fetch origin
-git switch dev/c-shell
-git pull --ff-only origin dev/c-shell
+git switch main
+git pull --ff-only origin main
 ```
+
+If the C desktop dependencies are already installed, run `bash install.sh user` as your regular desktop user and restart the Heritage session. To compile just the shell without deploying, run `bash build-shell.sh`.
 
 ### Check, install and start
 
@@ -85,7 +98,7 @@ For manual stages, chroot installation, and package policy see the [detailed ins
 | Super + Shift + E | End the SXWM session immediately. Save your work first |
 
 - **Profile** — Set your display name and avatar in `~/.config/heritage/profile.ini` or supply `~/.face`.
-- **Wallpapers** — Add images to `~/Pictures/Wallpapers`. Click the clock to change the ten-minute interval. Bundled wallpapers live in `~/.local/share/heritage/Wallpaper`.
+- **Wallpapers** — Add images to `~/Pictures/Wallpapers`. The slideshow starts with Geese0.webp when available, then rotates every ten minutes by default. Bundled wallpapers live in `~/.local/share/heritage/Wallpaper`.
 - **Larry** — Click his face for unread messages. Pin up to three visible shortcuts, silence pop-ups in Settings, or right-click the dock for Ask Larry. The inbox holds up to 80 messages in memory. Avoid competing notification daemons.
 - **Power** — Suspend, restart and shutdown require login1 authorization, typically through elogind on OpenRC.
 - **Custom keybindings** — If you preserved an older `~/.config/sxwmrc`, update Super+D to run `$HOME/.local/bin/heritage-shell menu` and Super+B to run `heritage-browser`.
@@ -103,9 +116,9 @@ System logs live under `/var/log/gentoo-heritage/`. User logs and deployment bac
 
 ## Build and verification
 
-The [C sources](https://github.com/Dequanjae/gentoo-heritage/tree/dev/c-shell/shell) build with `bash build-shell.sh`. The window manager is built separately by `bash build-sxwm.sh` from SXWM revision `f121814` with the included Vista titlebar patch. Run `bash install.sh check` as a regular user for the installer, renderer and recovery tests.
+The [C sources](https://github.com/Dequanjae/gentoo-heritage/tree/main/shell) build with `bash build-shell.sh`. The window manager is built separately by `bash build-sxwm.sh` from SXWM revision `f121814` with the included Vista titlebar patch. Run `bash install.sh check` as a regular user for the installer, renderer and recovery tests.
 
-- [Ubuntu/Xvfb](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53124992105) compiled both programs, launched the session and exercised application search, notifications and settings.
+- [Ubuntu/Xvfb](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53130274038) compiled both programs, launched the session and tested the launcher with mouse and keyboard input, checked the rendered panel contrast on XRender and software GLX, and exercised notifications and settings.
 - [Gentoo OpenRC](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53124992130) resolved core with the dummy X driver. The stock repository lacked Steam. The NVIDIA probe hit the expected kernel exclusion on a kernel-free stage. Physical GPU operation, suspend and EFISTUB boot still require hardware testing.
 
 ## Assets and credits

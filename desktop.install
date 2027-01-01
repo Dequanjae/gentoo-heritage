@@ -2,7 +2,24 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 ((EUID!=0)) || { echo 'Run user setup as your desktop user.';exit 1; }
-[[ $# == 0 || ( $# == 1 && $1 == --xinitrc ) ]] || exit 2
-python3 -c 'import gi,cairo;gi.require_foreign("cairo");gi.require_version("Gtk","3.0");from gi.repository import Gtk,Gio,GdkPixbuf'
-bash build-sxwm.sh
-exec python3 deploy.py "$@"
+[[ $# == 0 || ( $# == 1 && $1 == --xinitrc ) ]] || exit 64
+state=$HOME/.local/state/heritage
+mkdir -p "$state" build
+log=$(mktemp "$state/user-install.XXXXXXXX.log")
+echo "User install log: $log"
+exec > >(tee -a "$log") 2>&1
+stage=$(mktemp -d "$PWD/build/heritage.XXXXXXXX")
+trap 'rc=$?; rm -rf -- "$stage"; if ((rc)); then echo "Failed during $phase ($rc). Check $log and retry bash install.sh user $*"; fi' EXIT
+phase=validation
+bash tests/test.sh
+phase=build
+bash build-shell.sh "$stage/heritage-shell"
+bash build-sxwm.sh "$stage/sxwm"
+phase="binary verification"
+test -x "$stage/sxwm/sxwm"
+ldd "$stage/sxwm/sxwm" "$stage/heritage-shell" > "$stage/libs"
+cat "$stage/libs"
+if grep -q 'not found' "$stage/libs";then exit 1;fi
+phase=deployment
+python3 deploy.py --shell "$stage/heritage-shell" --binary "$stage/sxwm/sxwm" "$@"
+echo 'User deployment complete.'

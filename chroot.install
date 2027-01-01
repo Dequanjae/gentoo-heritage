@@ -11,9 +11,11 @@ account=$1
 entry=$(getent passwd "$account")
 IFS=: read -r name password uid gid gecos home shell <<< "$entry"
 [[ $uid -ne 0 && $home == /* && -d $home ]] || { echo 'Create the desktop user and mount their home first.'; exit 1; }
-case ${2:-all} in core|all) ;; *) exit 2;; esac
+case ${2:-core} in core|all) ;; *) exit 2;; esac
 command -v runuser >/dev/null
-bash dependencies.install "${2:-all}"
+rc=0
+HERITAGE_TARGET_USER="$account" bash dependencies.install "${2:-core}" || rc=$?
+if [[ $rc != 0 && $rc != 2 ]];then exit "$rc";fi
 # Pass source over stdin. No root writes into a user-controlled destination.
 tar -cf - --exclude=.git --exclude=build --exclude='__pycache__' --exclude='*.zip' . |
  runuser -u "$account" -- env -i HOME="$home" USER="$account" LOGNAME="$account" SHELL="$shell" PATH=/usr/local/bin:/usr/bin:/bin LC_ALL=C.UTF-8 \
@@ -30,3 +32,5 @@ tar -cf - --exclude=.git --exclude=build --exclude='__pycache__' --exclude='*.zi
  else
    bash install.sh user --xinitrc
  fi'
+
+exit "$rc"

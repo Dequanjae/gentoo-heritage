@@ -4,8 +4,8 @@ export HOME=$(mktemp -d)
 export PATH="$HOME/.local/bin:$PATH"
 export GDK_BACKEND=x11 GTK_THEME=Heritage
 python3 deploy.py
-timeout 35s dbus-run-session -- xvfb-run -a bash -eu <<'RUN'
-export HERITAGE_PICOM=picom-xrender
+timeout 60s dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' bash -eu <<'RUN'
+export HERITAGE_PICOM=${HERITAGE_PICOM:-picom-xrender}
 heritage-session &
 session=$!
 trap 'kill "$session" 2>/dev/null || true' EXIT
@@ -14,18 +14,83 @@ for i in {1..40};do
  sleep .25
 done
 gdbus call --session --dest org.gentoo.Heritage --object-path /org/gentoo/Heritage --method org.gentoo.Heritage.Show
-notify-send 'Gentoo Heritage' 'Testing Larry'
-python3 "$HOME/.local/share/heritage/shell/control.py" &
-settings=$!
+notice() {
+ gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method "org.freedesktop.Notifications.$@"
+}
+notice GetServerInformation | grep Larry
+notice GetCapabilities | grep body
+first=$(notify-send -p 'Gentoo Heritage' 'First message')
+second=$(notify-send -p -r "$first" 'Gentoo Heritage' 'Replacement')
+test "$first" = "$second"
+notice CloseNotification "$second"
+mkdir -p "$HOME/.local/share/applications"
+cat > "$HOME/.local/share/applications/heritage-test.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Heritage Test Needle
+Exec=/usr/bin/touch $HOME/test-launched
+EOF
+heritage-shell menu
+sleep .4
+# Exercise the actual Clay switcher and a mouse-selected search result.
+launcher=$(xdotool search --onlyvisible --name "Heritage Launcher" | head -1)
+xdotool mousemove --window "$launcher" 100 382 click 1
+sleep .2
+xdotool type --delay 25 "needle heritage"
+sleep .25
+xdotool mousemove --window "$launcher" 65 110 click 1
+for i in {1..30};do test ! -e "$HOME/test-launched" || break; sleep .1; done
+test -e "$HOME/test-launched"
+rm "$HOME/test-launched"
+heritage-shell menu
+sleep .4
+xdotool type --delay 25 "needle heritage"
+xdotool key Down Up Return
+for i in {1..20};do test ! -e "$HOME/test-launched" || break; sleep .1; done
+test -e "$HOME/test-launched"
+echo "Launcher search, application launch and notification replacement passed"
+st -t "st — Suckless Terminal" -g 88x18 -e env HOME="$HOME" PS1='\[\e[1;32m\]\u\[\e[0m\] ~ $ ' bash --noprofile --norc -i &
+sleep .6
+term=$(xdotool search --onlyvisible --name 'Suckless Terminal' | head -1)
+xdotool windowmove "$term" 383 48
+xdotool type --window "$term" 'ls -1 shell/'
+xdotool key --window "$term" Return
+sleep .4
+heritage-shell settings
 sleep 2
-kill -0 "$session" "$settings"
+kill -0 "$session"
 xwininfo -root -tree | grep -i 'system settings'
-python3 "$HOME/.local/share/heritage/shell/menu.py" &
-menu=$!
+settings=$(xdotool search --onlyvisible --name 'Gentoo System Settings' | head -1)
+sleep .4
+xdotool mousemove --window "$settings" 71 130 click 1
+sleep .3
+xwininfo -root -tree | grep -i "Gentoo System Settings .* Appearance"
+xdotool mousemove --window "$settings" 70 98 click 1
+sleep .3
+xwininfo -root -tree | grep -i '"Gentoo System Settings"'
+xdotool mousemove 1127 694
+notify-send -i network-wired -t 5000 'Network' 'Connected to the network'
+heritage-shell menu
 sleep 2
-kill -0 "$menu"
-scrot "$PWD/session-test.png"
+xwininfo -root -tree | grep -i "Heritage Launcher"
+pgrep -u "$(id -u)" -x picom >/dev/null
+shot="$PWD/session-test-$HERITAGE_PICOM.png"
+# On the 1280x800 test display the favorites pane is light and the
+# bottom power strip dark. A mapped window can still have stale pixels.
+for attempt in {1..8}; do
+    scrot -o "$shot"
+    contrast=$(convert "$shot" -colorspace Gray -format '%[fx:u.p{230,440}-u.p{175,700}]' info:)
+    if awk -v delta="$contrast" 'BEGIN { exit !(delta > 0.35) }'; then break; fi
+    if [ "$attempt" = 8 ]; then echo "Launcher did not paint ($HERITAGE_PICOM, contrast $contrast)" >&2; exit 1; fi
+    sleep .3
+done
+xdotool key Escape
+sleep .3
+if xwininfo -root -tree | grep -i "Heritage Launcher";then exit 1;fi
+heritage-shell power
+sleep .4
+xwininfo -root -tree | grep -i "Gentoo Heritage .* Power"
+heritage-shell help
 cat "$HOME/.local/state/heritage/session.log"
-if grep -E 'Traceback|Segmentation fault' "$HOME/.local/state/heritage/session.log"; then exit 1;fi
-kill "$settings" "$menu" || true
+if grep -E 'Traceback|Segmentation fault|CRITICAL|assertion failed' "$HOME/.local/state/heritage/session.log"; then exit 1;fi
 RUN
