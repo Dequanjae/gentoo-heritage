@@ -1,6 +1,6 @@
-# XRender and Xft prototype
+# XRender and Xft renderer
 
-The experimental branch keeps Xlib for windows and input, Clay for layout, and Picom for compositing. XRender draws the shell into an ARGB pixmap. Xft measures and draws text. SXWM still draws its own title bars. Picking the GLX Picom profile does not change the shell renderer.
+Heritage uses Xlib for windows and input, Clay for layout, and Picom for compositing. XRender draws the shell into an ARGB pixmap. Xft measures and draws text. SXWM still draws its own title bars. Picking the GLX Picom profile does not change the shell renderer.
 
 ## What changed
 
@@ -34,15 +34,4 @@ git worktree add --detach ../heritage-reference c28bf0a684b88a0cdaca2dd8e61c9929
 bash tests/redraw.sh ../heritage-reference
 ~~~
 
-## Try the prototype
-
-From a clean checkout with the core dependencies installed, run as your desktop user.
-
-~~~bash
-git fetch origin
-git switch dev/xrender-xft
-git pull --ff-only origin dev/xrender-xft
-bash install.sh user
-~~~
-
-Restart Heritage from a free TTY. To revert, run the installer and choose 10 to restore the earlier deployment, then switch the checkout back to main.
+See the [installation and recovery guide](install.md) for update and rollback instructions.

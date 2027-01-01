@@ -43,7 +43,7 @@ The GLX configuration repaints the full frame to avoid stale pixels behind the g
 
 ## Build and verification
 
-The [C sources](https://github.com/Dequanjae/gentoo-heritage/tree/dev/xrender-xft/shell) build with `bash install.sh build shell`. The window manager is built separately by `bash install.sh build sxwm` from SXWM revision `f121814` with the included Vista titlebar patch. Run `bash install.sh check` as a regular user for the installer, renderer and recovery tests.
+The [C sources](../shell) build with `bash install.sh build shell`. The window manager is built separately by `bash install.sh build sxwm` from SXWM revision `f121814` with the included Vista titlebar patch. Run `bash install.sh check` as a regular user for the installer, renderer and recovery tests.
 
 - [Ubuntu/Xvfb](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53177746840) compiled both programs, launched the session and tested the launcher with mouse and keyboard input, checked the rendered panel contrast on XRender and software GLX, and exercised notifications and settings.
 - [Gentoo OpenRC](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53177406249) resolved core with the dummy X driver. The stock repository lacked Steam. The NVIDIA probe hit the expected kernel exclusion on a kernel-free stage. Physical GPU operation, suspend and EFISTUB boot still require hardware testing.

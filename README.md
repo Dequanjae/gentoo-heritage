@@ -1,22 +1,39 @@
 # Gentoo Heritage
 
-A Black Glass desktop for **Gentoo amd64, OpenRC and X11**. Patched SXWM draws the glass window frames and application icons. The C shell uses Xlib, Clay, XRender and Xft, with Picom for blur.
+A Black Glass desktop for **Gentoo amd64, OpenRC and X11**. Open the launcher from the purple Gentoo orb, browse files in XFE, and check notifications with Larry.
+
+The native C shell uses **XRender and Xft** by default. Xlib handles windows and input, Clay lays out controls, and Picom blurs the glass. Patched SXWM draws each window’s title bar and application icon.
 
 ![Running Heritage session with the launcher, title-bar icons, Settings and Larry](preview/Heritage-C-Shell.png)
 
-**Experimental renderer** · [Stable desktop on main](https://github.com/Dequanjae/gentoo-heritage/tree/main) · [Comparison and limitations](docs/renderer.md)
+[Desktop guide](docs/desktop.md) · [Installer and recovery](docs/install.md) · [Renderer benchmarks](docs/renderer.md) · [Tests](https://github.com/Dequanjae/gentoo-heritage/actions)
 
-## Install
+## Fresh install
 
 From a working Gentoo terminal, run as your **regular desktop user** with Git, Python 3 and sudo or doas available.
 
 ~~~bash
-git clone --branch dev/xrender-xft https://github.com/Dequanjae/gentoo-heritage.git
+git clone https://github.com/Dequanjae/gentoo-heritage.git
 cd gentoo-heritage
 bash install.sh
 ~~~
 
 Choose **1** to install or update. Press Enter twice for core only with no browser, or select several groups together. For example, **2 4** adds applications and development tools. Review the package list before continuing.
+
+## Update an existing desktop
+
+Save any local changes first. From the repository directory, run as your desktop user.
+
+~~~bash
+git fetch origin
+git switch main
+git pull --ff-only origin main
+bash install.sh
+~~~
+
+Choose **3** to rebuild and deploy with existing dependencies, or **1** to update packages too. Restart the Heritage session to load both new binaries. Choose **10** to restore a previous user deployment.
+
+## Installer menu
 
 | Goal | Menu choice |
 | --- | --- |
@@ -40,4 +57,8 @@ startx "$HOME/.local/bin/heritage-session"
 
 The installer leaves boot settings and display manager activation alone. Configure your graphics driver separately. Steam needs a repository that provides its launcher.
 
-[Installation and recovery](docs/install.md) · [Desktop guide](docs/desktop.md) · [Tests](https://github.com/Dequanjae/gentoo-heritage/actions)
+## Renderer notes
+
+The shell caches icons, window buffers and launcher artwork. The [Xvfb comparison](docs/renderer.md) measures redraw times and client memory against the previous Cairo/Pango build. Physical NVIDIA performance remains unverified.
+
+The shell requires XRender 0.10 or later and a 32-bit ARGB visual. It runs without GTK, Cairo or Pango linked into the shell. Optional applications may still use those libraries. Complex scripts, right-to-left text and automatic font fallback have limited support.
