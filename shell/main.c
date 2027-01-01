@@ -38,19 +38,7 @@ HeritageImage *pix(const char *key,const char *fallback,int size) {
             p=hi_load(file,size);
         }
     }
-    if(!p && fallback && !strchr(fallback,'/')) {
-        const char *themes[]={"hicolor","Adwaita"};
-        const char *dirs[]={"apps","status","devices","actions","places","mimetypes"};
-        const char *sizes[]={"32x32","48x48","24x24","scalable"};
-        for(unsigned i=0;!p && i<G_N_ELEMENTS(themes);i++)
-        for(unsigned j=0;!p && j<G_N_ELEMENTS(sizes);j++)
-        for(unsigned k=0;!p && k<G_N_ELEMENTS(dirs);k++) {
-            g_autofree char *path=g_strdup_printf("/usr/share/icons/%s/%s/%s/%s.%s",
-                themes[i],sizes[j],dirs[k],fallback,j==3?"svg":"png");
-            if(g_file_test(path,G_FILE_TEST_IS_REGULAR))
-                p=hi_load(path,size);
-        }
-    }
+    if(!p) p=hi_system_icon(fallback,size);
     if(!p) {
         p=hi_blank(size,size);
         for(int i=0;i<size*size;i++) memcpy(p->rgba+4*i,(guint8[]){138,154,204,255},4);

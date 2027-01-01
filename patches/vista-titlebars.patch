@@ -228,7 +228,7 @@ diff --git a/titlebar.h b/titlebar.h
 new file mode 100644
 --- /dev/null
 +++ b/titlebar.h
-@@ -0,0 +1,561 @@
+@@ -0,0 +1,557 @@
 +/* Amethyst window decorations. Included once by sxwm.c. */
 +#include <X11/extensions/shape.h>
 +#include <X11/extensions/Xrender.h>
@@ -385,11 +385,7 @@ new file mode 100644
 +            icon=hi_load(path,TB_ICON);
 +            g_free(path);
 +        }
-+        if (!icon) {
-+            char *path=g_strdup_printf("/usr/share/pixmaps/%s.png",id);
-+            icon=hi_load(path,TB_ICON);
-+            g_free(path);
-+        }
++        if (!icon) icon=hi_system_icon(id,TB_ICON);
 +        g_free(key);
 +    }
 +    if (hint.res_class) XFree(hint.res_class);

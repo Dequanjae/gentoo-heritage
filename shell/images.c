@@ -159,3 +159,28 @@ HeritageImage *hi_load(const char *path,int size) {
     }
     return im;
 }
+
+HeritageImage *hi_system_icon(const char *name,int size) {
+    if(!name || !*name || strchr(name,'/')) return NULL;
+    const char *themes[]={"hicolor","Adwaita"};
+    const char *dirs[]={"apps","status","devices","actions","places","mimetypes"};
+    const char *sizes[]={"scalable","32x32","48x48","24x24","16x16","64x64","128x128","256x256"};
+    const char *ext[]={"webp","svg","png"};
+    for(unsigned i=0;i<G_N_ELEMENTS(themes);i++)
+    for(unsigned j=0;j<G_N_ELEMENTS(sizes);j++)
+    for(unsigned k=0;k<G_N_ELEMENTS(dirs);k++) {
+        g_autofree char *dir=g_build_filename("/usr/share/icons",themes[i],sizes[j],dirs[k],NULL);
+        if(!g_file_test(dir,G_FILE_TEST_IS_DIR)) continue;
+        for(unsigned e=0;e<G_N_ELEMENTS(ext);e++) {
+            g_autofree char *path=g_strdup_printf("%s/%s.%s",dir,name,ext[e]);
+            HeritageImage *im=hi_load(path,size);
+            if(im) return im;
+        }
+    }
+    for(unsigned e=0;e<G_N_ELEMENTS(ext);e++) {
+        g_autofree char *path=g_strdup_printf("/usr/share/pixmaps/%s.%s",name,ext[e]);
+        HeritageImage *im=hi_load(path,size);
+        if(im) return im;
+    }
+    return NULL;
+}

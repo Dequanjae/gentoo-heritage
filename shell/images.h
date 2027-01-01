@@ -16,3 +16,4 @@ HeritageImage *hi_load(const char *path,int size);
 HeritageImage *hi_native(const unsigned long *pixels,int w,int h,int size);
 gboolean hi_current(const HeritageImage *image);
 void hi_free(gpointer data);
+HeritageImage *hi_system_icon(const char *name,int size);

@@ -93,7 +93,8 @@ build_sxwm() (
     trap 'rm -rf "$tmp"' EXIT
     # shellcheck disable=SC2046
     "${CC:-cc}" -std=c11 -O2 -c "$here/shell/images.c" $(pkg-config --cflags gio-2.0 libwebp) -o "$tmp/images.o"
-    make -j"${JOBS:-2}" HERITAGE_IMAGES="$tmp/images.o" HERITAGE_INCLUDE="$here/shell"
+    ar rcs "$tmp/libimages.a" "$tmp/images.o"
+    make -j"${JOBS:-2}" HERITAGE_IMAGES="$tmp/libimages.a" HERITAGE_INCLUDE="$here/shell"
     printf '\nBuilt %s/sxwm\n' "$PWD"
 )
 
