@@ -6,7 +6,7 @@ A Black Glass desktop for Gentoo Linux, built around [SXWM](https://github.com/u
 
 ![Heritage running on X11 with the Clay launcher, System Settings, Black Glass dock and a notification from Larry](preview/Heritage-C-Shell.png)
 
-*Captured at 1280 × 800 by the [Xvfb session test](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53173686672) on [1cec219](https://github.com/Dequanjae/gentoo-heritage/commit/1cec2195f55d6a28417b755534b8d7ac2d56cb97). This capture uses XRender. The test account is named runner. The network message is a test notification. Your profile, wallpaper, available applications and icons will vary.*
+*Captured at 1280 × 800 by the [Xvfb session test](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53174975047) on [f4b85c5](https://github.com/Dequanjae/gentoo-heritage/commit/f4b85c5efb31af3c4986edef244807a24f85e459). This capture uses XRender. The test account is named runner. The network message is a test notification. Your profile, wallpaper, available applications and icons will vary.*
 
 ## Using the Clay launcher
 
@@ -20,6 +20,7 @@ The GLX configuration repaints the full frame to avoid stale pixels behind the g
 
 ## Desktop features
 
+- SXWM shows a 16 px icon beside each window title when space permits. It follows changes to `_NET_WM_ICON` and falls back to matching Heritage or system artwork. Frames without a match keep the original text alignment.
 - Picom blurs the backdrop using Dual Kawase on GLX or Gaussian blur on XRender. The launcher and orb use shaped edges.
 - The glass launcher has a raised silver avatar, classic icon artwork and a compact favorites list. Shortcuts for optional apps stay visible. Launching a missing app displays a message.
 - Click the clock to open the six-category Control centre. Choose Appearance to change the slideshow interval or Notifications & Larry to silence pop-ups. Click a compact notification to open Larry’s full inbox.
@@ -120,7 +121,7 @@ System logs live under `/var/log/gentoo-heritage/`. User logs and deployment bac
 
 The [C sources](https://github.com/Dequanjae/gentoo-heritage/tree/dev/clay-shell/shell) build with `bash build-shell.sh`. The window manager is built separately by `bash build-sxwm.sh` from SXWM revision `f121814` with the included Vista titlebar patch. Run `bash install.sh check` as a regular user for the installer, renderer and recovery tests.
 
-- [Ubuntu/Xvfb](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53173686672) compiled both programs, launched the session and tested the launcher with mouse and keyboard input, checked the rendered panel contrast on XRender and software GLX, and exercised notifications and settings.
+- [Ubuntu/Xvfb](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53174975047) compiled both programs, launched the session and tested the launcher with mouse and keyboard input, checked the rendered panel contrast on XRender and software GLX, and exercised notifications and settings.
 - [Gentoo OpenRC](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53173418661) resolved core with the dummy X driver. The stock repository lacked Steam. The NVIDIA probe hit the expected kernel exclusion on a kernel-free stage. Physical GPU operation, suspend and EFISTUB boot still require hardware testing.
 
 ## Assets and credits
