@@ -1,4 +1,5 @@
 #include "heritage.h"
+#include <math.h>
 
 char *base, *prefs;
 const App favorites[] = {
@@ -39,6 +40,21 @@ GdkRectangle area(void) {
     GdkRectangle r;
     gdk_monitor_get_geometry(m ? m : gdk_display_get_monitor(d,0),&r);
     return r;
+}
+// Add a rounded panel to the X11 shape, avoiding a blurred transparent rectangle.
+void glass_region(cairo_region_t *shape,int x,int y,int width,int height,int radius) {
+    if(width<1 || height<1) return;
+    radius=MIN(radius,MIN(width,height)/2);
+    cairo_rectangle_int_t center={x,y+radius,width,height-2*radius};
+    if(center.height>0) cairo_region_union_rectangle(shape,&center);
+    for(int row=0;row<radius;row++) {
+        double dy=radius-row-.5;
+        int inset=(int)floor(radius-sqrt(radius*radius-dy*dy));
+        cairo_rectangle_int_t span={x+inset,y+row,width-2*inset,1};
+        cairo_region_union_rectangle(shape,&span);
+        span.y=y+height-1-row;
+        cairo_region_union_rectangle(shape,&span);
+    }
 }
 Widget *glass(const char *name,GtkWindowType type) {
     Widget *w=named(gtk_window_new(type),name);

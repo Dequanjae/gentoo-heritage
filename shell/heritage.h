@@ -19,6 +19,7 @@ Widget *named(Widget *,const char *);
 Widget *label(const char *);
 Widget *button(Widget *,const char *,GCallback,gpointer);
 Widget *image(const char *,const char *,int);
+void glass_region(cairo_region_t *,int,int,int,int,int);
 Widget *glass(const char *,GtkWindowType);
 GdkPixbuf *pix(const char *,const char *,int);
 GdkRectangle area(void);

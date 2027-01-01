@@ -202,6 +202,15 @@ static gboolean tick(gpointer data) {
     return G_SOURCE_CONTINUE;
 }
 static void stop(Widget *w,gpointer data) { gtk_main_quit(); }
+static void clip_dock(Widget *w,GtkAllocation *a,gpointer orb) {
+    int x,y;
+    if(!gtk_widget_get_realized(w) || !gtk_widget_translate_coordinates(orb,w,0,0,&x,&y)) return;
+    cairo_region_t *shape=cairo_region_create();
+    glass_region(shape,0,14,a->width,a->height-14,0);
+    glass_region(shape,x,y,gtk_widget_get_allocated_width(orb),gtk_widget_get_allocated_height(orb),30);
+    gtk_widget_shape_combine_region(w,shape);
+    cairo_region_destroy(shape);
+}
 void start_dock(void) {
     dock=glass("dock",GTK_WINDOW_TOPLEVEL);
     gtk_window_set_type_hint(GTK_WINDOW(dock),GDK_WINDOW_TYPE_HINT_DOCK);
@@ -244,6 +253,7 @@ void start_dock(void) {
     ON(dock,"destroy",stop,NULL);
     ON(gdk_screen_get_default(),"monitors-changed",place,NULL);
     ON(gdk_screen_get_default(),"composited-changed",shortcuts,NULL);
+    g_signal_connect_after(dock,"size-allocate",G_CALLBACK(clip_dock),orb);
     place(NULL,NULL);
     gtk_widget_show_all(dock);
     gtk_widget_hide(badge);

@@ -186,10 +186,9 @@ static void clip_glass(Widget *w,GtkAllocation *a,gpointer data) {
     if(!gtk_widget_get_realized(w)) return;
     int left=0,top=0;
     if(!gtk_widget_translate_coordinates(tile,w,0,0,&left,&top)) return;
-    cairo_rectangle_int_t frame={0,35,a->width,a->height-35};
-    cairo_rectangle_int_t photo={left-2,MAX(0,top-2),gtk_widget_get_allocated_width(tile)+4,36};
-    cairo_region_t *shape=cairo_region_create_rectangle(&frame);
-    cairo_region_union_rectangle(shape,&photo);
+    cairo_region_t *shape=cairo_region_create();
+    glass_region(shape,0,35,a->width,a->height-35,9);
+    glass_region(shape,left,top,gtk_widget_get_allocated_width(tile),gtk_widget_get_allocated_height(tile),8);
     gtk_widget_shape_combine_region(w,shape);
     cairo_region_destroy(shape);
 }
