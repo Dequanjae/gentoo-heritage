@@ -68,3 +68,4 @@ void show_settings(gboolean);
 void larry(const char *);
 void menu_error(const char *);
 gboolean browser(gboolean);
+void refresh_tasks(void);

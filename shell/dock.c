@@ -14,7 +14,13 @@ static void circle(cairo_t *c,double x,double radius) {
 static void art(cairo_t *c,Box b,const char *key,const char *fallback,gboolean orb) {
     cairo_save(c);
     cairo_translate(c,b.x,b.y);
-    g_autoptr(GdkPixbuf) pic=pix(key,fallback,orb?38:33);
+    static GHashTable *artwork;
+    if(!artwork) artwork=g_hash_table_new_full(g_str_hash,g_str_equal,NULL,g_object_unref);
+    GdkPixbuf *pic=g_hash_table_lookup(artwork,key);
+    if(!pic) {
+        pic=pix(key,fallback,orb?38:33);
+        g_hash_table_insert(artwork,(gpointer)key,pic);
+    }
     double mid=b.w/2.;
     int height=gdk_pixbuf_get_height(pic);
     if(orb) {
@@ -57,10 +63,11 @@ static void art(cairo_t *c,Box b,const char *key,const char *fallback,gboolean o
     }
     cairo_restore(c);
 }
-static gboolean polling;
+static gboolean polling,dirty;
 static void task_result(GObject *source,GAsyncResult *result,gpointer data) {
     g_autofree char *text=NULL;
     polling=FALSE;
+    if(dirty) refresh_tasks();
     if(!g_subprocess_communicate_utf8_finish(G_SUBPROCESS(source),result,&text,NULL,NULL) ||
        !text || !g_strcmp0(text,previous)) return;
     g_free(previous);
@@ -87,7 +94,23 @@ static void task_result(GObject *source,GAsyncResult *result,gpointer data) {
     }
     redraw(&dock);
 }
+void refresh_tasks(void) {
+    dirty=polling;
+    if(!polling) {
+        g_autoptr(GSubprocess) p=g_subprocess_new(G_SUBPROCESS_FLAGS_STDOUT_PIPE,NULL,"wmctrl","-lx",NULL);
+        if(p) {
+            polling=TRUE;
+            g_subprocess_communicate_utf8_async(p,NULL,NULL,task_result,NULL);
+        }
+    }
+}
+
 static gboolean tick(gpointer data) {
+    static gint64 minute=-1;
+    gint64 current=g_get_real_time()/60000000;
+    char lastbat[sizeof battery];
+    g_strlcpy(lastbat,battery,sizeof lastbat);
+    const char *old=network;
     const char *icon="network-offline";
     GDir *dir=g_dir_open("/sys/class/net",0,NULL);
     const char *name;
@@ -111,13 +134,6 @@ static gboolean tick(gpointer data) {
         break;
     }
     if(dir) g_dir_close(dir);
-    if(!polling) {
-        g_autoptr(GSubprocess) p=g_subprocess_new(G_SUBPROCESS_FLAGS_STDOUT_PIPE,NULL,"wmctrl","-lx",NULL);
-        if(p) {
-            polling=TRUE;
-            g_subprocess_communicate_utf8_async(p,NULL,NULL,task_result,NULL);
-        }
-    }
     Box m=area();
     if(m.w!=dock.width || m.h!=dock.selected) {
         drop(&dock); drop(&desktop);
@@ -125,7 +141,8 @@ static gboolean tick(gpointer data) {
         start_dock();
         return G_SOURCE_REMOVE;
     }
-    redraw(&dock);
+    if(current!=minute || g_strcmp0(old,network) || strcmp(lastbat,battery)) redraw(&dock);
+    minute=current;
     return G_SOURCE_CONTINUE;
 }
 static const char *commands[]={"xfe","heritage-terminal","@Help","@settings","@power"};
@@ -248,6 +265,7 @@ void start_dock(void) {
     desktop=(View){.draw=desk_draw,.click=desk_click,.event=right_click,.selected=-1};
     show(&desktop,"Heritage Desktop","_NET_WM_WINDOW_TYPE_DESKTOP",(Box){m.x+6,m.y+18,88,466});
     XLowerWindow(display,desktop.id);
+    refresh_tasks();
     tick(NULL);
     g_timeout_add_seconds(2,tick,NULL);
 }

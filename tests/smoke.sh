@@ -22,6 +22,18 @@ first=$(notify-send -p 'Gentoo Heritage' 'First message')
 second=$(notify-send -p -r "$first" 'Gentoo Heritage' 'Replacement')
 test "$first" = "$second"
 notice CloseNotification "$second"
+# Exercise the new Xlib windows, not just their D-Bus methods.
+panel=$(xdotool search --onlyvisible --name '^Heritage Dock$' | head -1)
+xdotool mousemove --window "$panel" 490 32 click 3
+sleep .3
+actions=$(xdotool search --onlyvisible --name '^Heritage Actions$' | head -1)
+xdotool mousemove --window "$actions" 80 78 click 1
+sleep .3
+help=$(xdotool search --onlyvisible --name '^Larry$' | head -1)
+xdotool mousemove --window "$help" 295 126 click 1
+sleep .25
+if xdotool search --onlyvisible --name '^Larry$'; then exit 1; fi
+echo "Dock context menu and Ask Larry passed"
 mkdir -p "$HOME/.local/share/applications"
 cat > "$HOME/.local/share/applications/heritage-test.desktop" <<EOF
 [Desktop Entry]
@@ -29,7 +41,7 @@ Type=Application
 Name=Heritage Test Needle
 Exec=/usr/bin/touch $HOME/test-launched
 EOF
-heritage-shell menu
+xdotool mousemove --window "$panel" 31 30 click 1
 sleep .4
 # Exercise the actual Clay switcher and a mouse-selected search result.
 launcher=$(xdotool search --onlyvisible --name "Heritage Launcher" | head -1)
@@ -44,6 +56,8 @@ test -e "$HOME/test-launched"
 rm "$HOME/test-launched"
 heritage-shell menu
 sleep .4
+xdotool type "discard"
+xdotool key ctrl+a
 xdotool type --delay 25 "needle heritagez"
 xdotool key BackSpace
 xdotool key Down Up Return
@@ -72,7 +86,7 @@ xwininfo -root -tree | grep -i '"Gentoo System Settings"'
 xdotool mousemove 1127 694
 notify-send -i network-wired -t 5000 'Network' 'Connected to the network'
 heritage-shell menu
-sleep 2
+sleep 3
 xwininfo -root -tree | grep -i "Heritage Launcher"
 pgrep -u "$(id -u)" -x picom >/dev/null
 shot="$PWD/session-test-$HERITAGE_PICOM.png"

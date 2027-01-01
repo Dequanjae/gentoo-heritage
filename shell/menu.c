@@ -296,20 +296,30 @@ static void search_box(cairo_t *c) {
     cairo_save(c);
     cairo_rectangle(c,b.x,b.y,b.w-4,b.h);
     cairo_clip(c);
-    cairo_select_font_face(c,"DejaVu Sans",CAIRO_FONT_SLANT_NORMAL,CAIRO_FONT_WEIGHT_NORMAL);
-    cairo_set_font_size(c,12);
-    g_autofree char *left=g_strndup(query->str,caret),*start=g_strndup(query->str,anchor);
-    cairo_text_extents_t a,z;
-    cairo_text_extents(c,left,&a); cairo_text_extents(c,start,&z);
-    shift=MAX(0,(int)a.x_advance-b.w+10);
+    g_autoptr(PangoLayout) layout=pango_cairo_create_layout(c);
+    PangoFontDescription *font=pango_font_description_from_string("DejaVu Sans 12px");
+    pango_layout_set_font_description(layout,font);
+    pango_font_description_free(font);
+    pango_layout_set_single_paragraph_mode(layout,TRUE);
+    pango_layout_set_text(layout,query->str,-1);
+    PangoRectangle pos;
+    pango_layout_get_cursor_pos(layout,caret,&pos,NULL);
+    int cursor=PANGO_PIXELS(pos.x);
+    shift=MAX(0,cursor-b.w+10);
     int x=b.x+1-shift;
-    color(c,0x99ccee,1);
-    cairo_rectangle(c,x+a.x_advance,b.y+5,z.x_advance-a.x_advance,b.h-10);
-    cairo_fill(c);
+    if(anchor!=caret) {
+        PangoAttrList *attrs=pango_attr_list_new();
+        PangoAttribute *bg=pango_attr_background_new(0x9999,0xcccc,0xeeee);
+        bg->start_index=MIN(anchor,caret);
+        bg->end_index=MAX(anchor,caret);
+        pango_attr_list_insert(attrs,bg);
+        pango_layout_set_attributes(layout,attrs);
+        pango_attr_list_unref(attrs);
+    }
     color(c,0x192637,1);
-    cairo_move_to(c,x,b.y+b.h/2+4);
-    cairo_show_text(c,query->str);
-    cairo_rectangle(c,x+a.x_advance,b.y+5,1,b.h-10);
+    cairo_move_to(c,x,b.y+(b.h-PANGO_PIXELS(pos.height))/2);
+    pango_cairo_show_layout(c,layout);
+    cairo_rectangle(c,x+cursor,b.y+5,1,b.h-10);
     cairo_fill(c);
     cairo_restore(c);
 }

@@ -11,7 +11,7 @@ Window root;
 static Visual *visual;
 static int depth;
 static Colormap cmap;
-static Atom wm_delete;
+static Atom wm_delete,clients;
 static XIM im;
 static View *views[16],*grabbed;
 static Atom atom(const char *s) { return XInternAtom(display,s,False); }
@@ -102,7 +102,7 @@ void show(View *v,const char *name,const char *kind,Box b) {
         .event_mask=ExposureMask|ButtonPressMask|ButtonReleaseMask|PointerMotionMask|LeaveWindowMask|KeyPressMask|StructureNotifyMask};
     v->id=XCreateWindow(display,root,b.x,b.y,b.w,b.h,0,depth,InputOutput,visual,
         CWColormap|CWOverrideRedirect|CWBackPixel|CWBorderPixel|CWEventMask,&a);
-    XClassHint hint={"heritage",kind?"Heritage":"heritage-shell"};
+    XClassHint hint={"heritage",!kind?"heritage-shell":!strcmp(kind,"_NET_WM_WINDOW_TYPE_DESKTOP")?"HeritageDesktop":"Heritage"};
     XSetClassHint(display,v->id,&hint);
     title(v,name);
     XSetWMProtocols(display,v->id,&wm_delete,1);
@@ -174,6 +174,7 @@ static gboolean drain(GSource *s,GSourceFunc f,gpointer data) {
     for(int j=0;j<128 && XPending(display);j++) {
         XEvent e;
         XNextEvent(display,&e);
+        if(e.type==PropertyNotify && e.xproperty.window==root && e.xproperty.atom==clients) refresh_tasks();
         if(XFilterEvent(&e,None)) continue;
         for(unsigned i=0;i<G_N_ELEMENTS(views);i++) if(views[i] && views[i]->id==e.xany.window) {
             dispatch(views[i],&e);
@@ -194,6 +195,8 @@ void init_display(void) {
     depth=info.depth; visual=info.visual;
     cmap=XCreateColormap(display,root,visual,AllocNone);
     wm_delete=atom("WM_DELETE_WINDOW");
+    clients=atom("_NET_CLIENT_LIST");
+    XSelectInput(display,root,PropertyChangeMask);
     im=XOpenIM(display,NULL,NULL,NULL);
     static GSourceFuncs funcs={.prepare=prepare,.check=ready,.dispatch=drain};
     GSource *s=g_source_new(&funcs,sizeof(GSource));
