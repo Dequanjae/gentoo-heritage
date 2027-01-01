@@ -12,7 +12,7 @@ from pathlib import Path
 
 GROUPS = {
     'core': """dev-vcs/git virtual/pkgconfig x11-base/xorg-server x11-apps/xinit
-        x11-apps/xrdb x11-apps/xsetroot x11-apps/xprop x11-libs/libX11
+        x11-apps/xrdb x11-apps/xsetroot x11-libs/libX11
         x11-libs/libXft x11-libs/libXrender x11-libs/libXinerama x11-libs/libXcursor
         x11-libs/libXext x11-libs/gtk+:3[X]
         sys-apps/dbus x11-misc/picom x11-misc/wmctrl x11-misc/xdotool

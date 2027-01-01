@@ -17,7 +17,7 @@ bash build-shell.sh "$stage/heritage-shell"
 bash build-sxwm.sh "$stage/sxwm"
 phase="binary verification"
 test -x "$stage/sxwm/sxwm"
-ldd "$stage/sxwm/sxwm" > "$stage/libs"
+ldd "$stage/sxwm/sxwm" "$stage/heritage-shell" > "$stage/libs"
 cat "$stage/libs"
 if grep -q 'not found' "$stage/libs";then exit 1;fi
 phase=deployment

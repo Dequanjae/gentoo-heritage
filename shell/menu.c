@@ -41,7 +41,7 @@ static void activate(GtkListBox *box,GtkListBoxRow *row,gpointer data) {
         else menu_error(error?error->message:"Unable to launch application");
     }
 }
-static void enter(void) {
+static void enter(Widget *entry,gpointer data) {
     activate(GTK_LIST_BOX(list),gtk_list_box_get_selected_row(GTK_LIST_BOX(list)),NULL);
 }
 static void add_row(const char *name,Widget *icon,GAppInfo *app,const char *cmd) {
@@ -57,7 +57,7 @@ static void add_row(const char *name,Widget *icon,GAppInfo *app,const char *cmd)
 static gint compare(gconstpointer a,gconstpointer b) {
     return g_utf8_collate(g_app_info_get_display_name((GAppInfo *)a),g_app_info_get_display_name((GAppInfo *)b));
 }
-static void populate(void) {
+static void populate(Widget *entry,gpointer data) {
     clear_box(list);
     g_autofree char *term=g_utf8_casefold(gtk_entry_get_text(GTK_ENTRY(search)),-1);
     g_strstrip(term);
@@ -93,7 +93,7 @@ static void toggle(GtkButton *b,gpointer data) {
     all=!all;
     gtk_entry_set_text(GTK_ENTRY(search),"");
     gtk_button_set_label(b,all?"‹  Favorites":"All applications  ›");
-    populate();
+    populate(NULL,NULL);
 }
 static void folder(Widget *w,gpointer path) {
     if(g_file_test(path,G_FILE_TEST_IS_DIR)) run("xfe",path);
@@ -210,7 +210,7 @@ void show_menu(void) {
     ON(menu,"key-press-event",key,NULL);
     gtk_widget_add_events(menu,GDK_BUTTON_PRESS_MASK);
     ON(menu,"button-press-event",outside,NULL);
-    populate();
+    populate(NULL,NULL);
     gtk_widget_show_all(menu);
     gtk_widget_grab_focus(search);
     GdkRectangle m=area();

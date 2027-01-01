@@ -1,6 +1,6 @@
 # Gentoo Heritage
 
-Experimental X11 desktop for Gentoo. The window manager is [SXWM](https://github.com/uint23/sxwm), built at revision `f121814` with the included C titlebar patch. The shell is a GTK 3 application. Picom supplies compositing. This repository builds from source and requires network access.
+Experimental X11 desktop for Gentoo. The window manager is [SXWM](https://github.com/uint23/sxwm), built at revision `f121814` with the included C titlebar patch. Heritage Shell is a native GTK 3 application written in C. Picom supplies compositing. This repository builds from source and requires network access.
 
 **Check the Verify Heritage workflow on your GitHub commit before relying on this session.** The local development environment could not run X11 or build upstream SXWM. Keep an existing working login and TTY available. The workflow tests Ubuntu/Xvfb, not Portage or your GPU.
 
@@ -10,14 +10,26 @@ Experimental X11 desktop for Gentoo. The window manager is [SXWM](https://github
 
 This repository tracks the entire personal folder, including your wallpapers, icon crops and converted cursors. Keep the repository private. Open Preview.html locally after extracting the complete ZIP. Click the orb for search, the clock for wallpaper settings, or Larry for help. Double-click desktop folders. The preview uses a sample profile and simulated windows. Native apps and power commands do not run in the browser. The image above is a layout illustration with launcher and help open. The installed profile uses ~/.face or your profile.ini avatar and falls back to the Gentoo logo. Only expanded Larry uses the full cow. For a real session screenshot, check the session-test artifact after a successful GitHub Actions run.
 
+## Native Heritage Shell
+
+The session starts one long-running `heritage-shell` process. GTK 3, GDK X11, Cairo and GIO provide the UI, rendering and session services. The shell runs without Python, PyGObject or Pycairo. Installation and rollback still use Python 3. Bash starts Picom, the shell and the patched SXWM. External tools include feh, wmctrl, xdotool, i3lock and the configured apps.
+
+Build just the executable with `bash build-shell.sh`. The full user installer builds both native binaries in a temporary directory. After upgrading, log out and start a fresh session. An existing custom SXWM configuration is preserved. If it references the old launcher, replace its Super+D binding with the following line.
+
+```text
+bind : mod + d : "$HOME/.local/bin/heritage-shell menu"
+```
+
+Run `heritage-shell menu`, `settings`, `power`, `show` or `help` as subcommands in the running session. These send D-Bus requests to the dock. The HTTPS handler and browser fallbacks run via `heritage-browser`. Settings, wallpaper folders, icon paths and notification service names are unchanged. Existing Python files left by previous installations are not executed by the stock configuration.
+
 ## Development installer
 
-Branch `dev/installer-reliability`. Test from a regular account in a **user-owned checkout**. Keep your working TTY, existing login and previous branch. Do not run a second install during an active emerge. Reaching Portage's confirmation prompt only establishes that a plan resolved.
+Branch `dev/c-shell`. Test from a regular account in a **user-owned checkout**. Keep your working TTY, existing login and previous branch. Do not run a second install during an active emerge. Reaching Portage's confirmation prompt only establishes that a plan resolved.
 
 ### On an already booted Gentoo machine
 
 ```bash
-git clone -b dev/installer-reliability https://github.com/Dequanjae/gentoo-heritage.git
+git clone -b dev/c-shell https://github.com/Dequanjae/gentoo-heritage.git
 cd gentoo-heritage
 sudo bash install.sh preflight core
 bash install.sh
@@ -62,7 +74,7 @@ In the wizard each selection includes core. When specifying a group directly it 
 
 ### Recovery and optional features
 
-The build uses a fresh staging directory. The renderer, shell scripts, Python syntax, executable and linked libraries are checked before deployment. The user installer snapshots managed files under ~/.local/state/heritage/backups, verifies each copy and attempts recovery on errors. Run `bash rollback.sh /absolute/path/to/backup` from a TTY, newest first. Review later edits first. The installer keeps existing local assets, profile settings and customized sxwmrc; review proposed replacements in the backup's incoming folder. Merge the heritage-browser keybinding manually if your customized sxwmrc still invokes Chromium. Managed binaries and runtime scripts are updated. System package changes are separate.
+The build uses a fresh staging directory. The renderer, shell scripts, native builds and linked libraries are checked before deployment. The user installer snapshots managed files under ~/.local/state/heritage/backups, verifies each copy and attempts recovery on errors. Run `bash rollback.sh /absolute/path/to/backup` from a TTY, newest first. Review later edits first. The installer keeps existing local assets, profile settings and customized sxwmrc; review proposed replacements in the backup's incoming folder. Merge the heritage-browser keybinding manually if your customized sxwmrc still invokes Chromium. Managed binaries and runtime scripts are updated. System package changes are separate.
 
 After a successful TTY session you may run `sudo bash login.install --theme` to register the optional greeter and session. Backups go under /var/backups/heritage-login.*. Enabling a login manager is always manual. Run `bash associations.install` separately as your desktop user if you want to change MIME defaults.
 
@@ -76,7 +88,7 @@ Run `bash install.sh check` as a regular user. It uses Portage fixtures and a st
 
 ## Desktop
 
-The dock uses a reflective smoked glass strip and a raised violet orb. The six launchers are XFE, Chromium, GIMP, st, Ark and Steam. Shortcuts depend on the programs being installed. Running tasks use wmctrl. The right side shows network state, sound controls, battery percentage where available, Larry and the clock. Right-click the panel or a desktop shortcut for the menu. The dock is intended for the primary monitor.
+The dock uses a reflective smoked glass strip and a raised violet orb. The six launchers are XFE, Browser, GIMP, st, Ark and Steam. Shortcuts depend on the programs being installed. Running tasks use wmctrl. The right side shows network state, sound controls, battery percentage where available, Larry and the clock. Right-click the panel or a desktop shortcut for the menu. The dock is intended for the primary monitor.
 
 Super+D opens the profile launcher. Super+E opens XFE. Super+Enter starts st. Super+L locks, Super+Shift+E ends the WM session. Save first. Edit ~/.config/heritage/profile.ini or supply ~/.face for a personal avatar. The launcher opens System Settings and Power. Suspend, shutdown and reboot require a working login1 service and authorization. The network editor assumes NetworkManager. The sound button uses pavucontrol.
 
@@ -86,6 +98,6 @@ Larry claims the freedesktop notification service on the session bus. Avoid runn
 
 The design was rebuilt from surviving assets and configuration. The lost prototype could not be compared pixel by pixel. Glass frames apply to floating windows. GTK 3 receives the widget theme. FOX/XFE and Qt/Ark keep their own interiors. Blue folder art is used on desktop shortcuts and in the launcher. The panel offers direct controls rather than a general system tray. The login option uses the GTK greeter. The lock screen is plain i3lock. st uses its installed colors. Multi-monitor positioning, compositor behavior, app-specific themes and hardware power controls need a real session test.
 
-Run `bash install.sh check` as a non-root user for the renderer, patch syntax, scripts, profile and isolated deployment/restore test using a stand-in binary. `python3 tests/notifications.py` tests message handling with a stub transport. The included GitHub Actions workflow builds upstream SXWM and tries the GTK shell on Xvfb. A successful run uploads a screenshot named session-test. The test runs with a temporary home and the included personal files. Review the workflow log before installing.
+Run `bash install.sh check` as a non-root user for the renderer, patch syntax, scripts and isolated deployment/restore tests using stand-in binaries. The session test exercises notifications over D-Bus. The included GitHub Actions workflow builds upstream SXWM and tries the GTK shell on Xvfb. A successful run uploads a screenshot named session-test. The test runs with a temporary home and the included personal files. Review the workflow log before installing.
 
 The patch derives from the supplied Vista SXWM project and depends on upstream SXWM. Preview system icons include KDE Breeze artwork (Uri Herrera and contributors, LGPL-3.0-or-later, https://invent.kde.org/frameworks/breeze-icons). Check upstream and original project licenses before redistribution. No new blanket license is assigned to third-party material.

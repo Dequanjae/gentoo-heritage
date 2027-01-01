@@ -28,8 +28,9 @@ Widget *button(Widget *child,const char *title,GCallback cb,gpointer data) {
     if(cb) g_signal_connect(b,"clicked",cb,data);
     return b;
 }
+static void destroy_child(Widget *child,gpointer data) { gtk_widget_destroy(child); }
 void clear_box(Widget *w) {
-    gtk_container_foreach(GTK_CONTAINER(w),(GtkCallback)gtk_widget_destroy,NULL);
+    gtk_container_foreach(GTK_CONTAINER(w),destroy_child,NULL);
 }
 GdkRectangle area(void) {
     GdkDisplay *d=gdk_display_get_default();
@@ -70,8 +71,9 @@ Widget *image(const char *key,const char *fallback,int size) {
     return gtk_image_new_from_pixbuf(p);
 }
 void message(const char *text) {
+    if(!gdk_display_get_default()) { g_printerr("%s\n",text); return; }
     Widget *d=gtk_message_dialog_new(NULL,0,GTK_MESSAGE_ERROR,GTK_BUTTONS_CLOSE,"%s",text);
-    ON(d,"response",gtk_widget_destroy,NULL);
+    g_signal_connect_swapped(d,"response",G_CALLBACK(gtk_widget_destroy),d);
     gtk_widget_show(d);
 }
 static gboolean available(const char *name) {

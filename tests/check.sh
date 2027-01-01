@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 bash tests/test.sh
-for file in *.install *.sh bin/heritage-{session,terminal,doctor} tests/*.sh config/sxwm/heritage/*.sh;do bash -n "$file"; done
+for file in *.install *.sh bin/heritage-{session,terminal,doctor} tests/*.sh;do bash -n "$file"; done
 export PYTHONDONTWRITEBYTECODE=1
 python3 - <<'PY'
 import ast,pathlib

@@ -25,6 +25,7 @@ static void hide(void) {
     timer=visible=0;
     g_clear_pointer(&popup,gtk_widget_destroy);
 }
+static void close_popup(Widget *w,gpointer data) { hide(); }
 static gboolean expire(gpointer unused) {
     timer=0;
     hide();
@@ -104,7 +105,7 @@ static void panel(Notice *n,gboolean automatic,gboolean help) {
     } else line(box,"No notifications",65);
     Widget *bar=H(4);
     ADD(bar,button(label("Ask Larry"),NULL,G_CALLBACK(perform),"@Help"));
-    ADD(bar,button(label("Close"),NULL,G_CALLBACK(hide),NULL));
+    ADD(bar,button(label("Close"),NULL,G_CALLBACK(close_popup),NULL));
     ADD(box,bar);
     refresh();
     gtk_widget_show_all(popup);

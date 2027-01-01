@@ -64,6 +64,7 @@ static Widget *art(const char *key,const char *fallback,gboolean orb) {
     ON(w,"draw",draw,p);
     return w;
 }
+static void close_context(Widget *w,gpointer data) { gtk_widget_destroy(w); }
 static gboolean context(Widget *w,GdkEventButton *event,gpointer data) {
     if(event->button!=3) return FALSE;
     const char *items[][2]={{"Open XFE","xfe"},{"Terminal","heritage-terminal"},
@@ -74,7 +75,7 @@ static gboolean context(Widget *w,GdkEventButton *event,gpointer data) {
         ON(item,"activate",perform,(gpointer)items[i][1]);
         gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
     }
-    ON(menu,"selection-done",gtk_widget_destroy,NULL);
+    ON(menu,"selection-done",close_context,NULL);
     gtk_widget_show_all(menu);
     gtk_menu_popup_at_pointer(GTK_MENU(menu),(GdkEvent *)event);
     return TRUE;
@@ -86,7 +87,7 @@ static gboolean activate(Widget *w,GdkEventButton *e,gpointer path) {
     if(e->type==GDK_2BUTTON_PRESS) run("xfe",path);
     return TRUE;
 }
-static void shortcuts(void) {
+static void shortcuts(GdkScreen *s,gpointer data) {
     if(desktop) gtk_widget_destroy(desktop);
     desktop=NULL;
     GdkScreen *screen=gdk_screen_get_default();
@@ -115,7 +116,7 @@ static void shortcuts(void) {
     gtk_widget_show_all(desktop);
     gdk_window_lower(gtk_widget_get_window(desktop));
 }
-static void place(void) {
+static void place(GdkScreen *s,gpointer data) {
     GdkRectangle m=area();
     gtk_widget_set_size_request(dock,m.width,62);
     gtk_window_move(GTK_WINDOW(dock),m.x,m.y+m.height-62);
@@ -126,7 +127,7 @@ static void place(void) {
     XChangeProperty(d,id,XInternAtom(d,"_NET_WM_STRUT_PARTIAL",False),XA_CARDINAL,32,PropModeReplace,(unsigned char *)values,12);
     XChangeProperty(d,id,XInternAtom(d,"_NET_WM_STRUT",False),XA_CARDINAL,32,PropModeReplace,(unsigned char *)values,4);
     g_clear_pointer(&previous,g_free);
-    shortcuts();
+    shortcuts(NULL,NULL);
 }
 static void focus_task(Widget *w,gpointer id) { run("wmctrl -ia",id); }
 static gboolean polling;
@@ -194,6 +195,7 @@ static gboolean tick(gpointer data) {
     }
     return G_SOURCE_CONTINUE;
 }
+static void stop(Widget *w,gpointer data) { gtk_main_quit(); }
 void start_dock(void) {
     dock=glass("dock",GTK_WINDOW_TOPLEVEL);
     gtk_window_set_type_hint(GTK_WINDOW(dock),GDK_WINDOW_TYPE_HINT_DOCK);
@@ -233,10 +235,10 @@ void start_dock(void) {
     PACK(slab,button(clock_text,"System settings",G_CALLBACK(perform),"@settings"),FALSE,0);
     gtk_widget_add_events(dock,GDK_BUTTON_PRESS_MASK);
     ON(dock,"button-press-event",context,NULL);
-    ON(dock,"destroy",gtk_main_quit,NULL);
+    ON(dock,"destroy",stop,NULL);
     ON(gdk_screen_get_default(),"monitors-changed",place,NULL);
     ON(gdk_screen_get_default(),"composited-changed",shortcuts,NULL);
-    place();
+    place(NULL,NULL);
     gtk_widget_show_all(dock);
     gtk_widget_hide(badge);
     tick(NULL);

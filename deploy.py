@@ -89,7 +89,7 @@ def install(xinit,binary,shell=Path("build/heritage-shell")):
         for src,rel in active:
             target=dest(rel)
             copy(src,target)
-            if rel.parent==Path('.local/bin') or rel.name in ('.xinitrc','wallpaper.sh'):
+            if rel.parent==Path('.local/bin') or rel.name=='.xinitrc':
                 target.chmod(0o755)
             if digest(target)!=digest(src):raise IOError(f'Copy verification failed for {rel}')
     except BaseException:
