@@ -38,7 +38,7 @@ jobs:
               echo "x11-drivers/nvidia-drivers X dist-kernel" > /etc/portage/package.use/ci-nvidia
               status=0
               bash install.sh preflight core || status=$?
-              if [[ $status == 1 ]] && grep -Eq 'sys-kernel/.*masked by: exclude option' /var/log/gentoo-heritage/*.log; then
+              if [[ $status == 1 ]] && grep -Eq "sys-kernel/.*masked by: exclude option" /var/log/gentoo-heritage/*.log; then
                 echo "::warning::NVIDIA plan blocked by kernel exclusion in a kernel-free container. Hardware remains untested."
                 exit 0
               fi
