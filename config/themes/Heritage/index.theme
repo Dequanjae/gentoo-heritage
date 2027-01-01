@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=X-GNOME-Metatheme
+Name=Heritage
+Comment=Smoked glass for GTK 3
+Encoding=UTF-8
+
+[X-GNOME-Metatheme]
+GtkTheme=Heritage
+IconTheme=Adwaita
+CursorTheme=Gentoo-Heritage-Grey

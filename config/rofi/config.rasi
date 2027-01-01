@@ -1,0 +1,61 @@
+configuration {
+    show-icons: true;
+    icon-theme: "Adwaita";
+    font: "Open Sans 10";
+    display-drun: "Search apps";
+    display-run: "Run";
+    drun-display-format: "{name}";
+}
+* {
+    background-color: transparent;
+    text-color: #f4f4f4;
+    border-color: #8e8e8e;
+}
+window {
+    location: south west;
+    anchor: south west;
+    y-offset: -50px;
+    x-offset: 6px;
+    width: 390px;
+    background-color: #2b2043ed;
+    border: 1px;
+    border-color: #c3c3c3;
+    border-radius: 12px;
+    padding: 10px;
+}
+mainbox {
+    children: [ inputbar, listview ];
+    spacing: 8px;
+}
+inputbar {
+    background-color: #181126ed;
+    border: 1px;
+    border-color: #999999;
+    border-radius: 7px;
+    padding: 9px;
+    children: [ prompt, entry ];
+    spacing: 10px;
+}
+prompt { text-color: #bdbdbd; }
+entry { placeholder: "Type to search"; placeholder-color: #989898; }
+listview {
+    lines: 10;
+    columns: 1;
+    fixed-height: false;
+    scrollbar: false;
+    background-color: #36294fe8;
+    border-radius: 7px;
+    padding: 4px;
+    spacing: 3px;
+}
+element {
+    children: [ element-icon, element-text ];
+    padding: 7px;
+    spacing: 9px;
+    border-radius: 5px;
+}
+element normal.normal { text-color: #efefef; }
+element selected.normal { background-color: #656565; text-color: #ffffff; }
+element alternate.normal { background-color: transparent; text-color: #efefef; }
+element-icon { size: 25px; }
+element-text { text-color: inherit; vertical-align: 0.5; }

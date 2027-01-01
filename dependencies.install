@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+core=(dev-vcs/git virtual/pkgconfig x11-base/xorg-server x11-apps/{xinit,xrdb,xsetroot,xprop} x11-libs/{libX11,libXft,libXrender,libXinerama,libXcursor,libXext} "x11-libs/gtk+:3[introspection,X]" "dev-python/pygobject[cairo]" dev-python/pycairo sys-apps/dbus x11-misc/{picom,wmctrl,xdotool,rofi,i3lock,xfe} x11-terms/st media-gfx/feh media-fonts/dejavu x11-themes/adwaita-icon-theme x11-misc/xdg-utils)
+apps=(kde-apps/ark www-client/chromium media-gfx/gimp x11-misc/arandr media-sound/pavucontrol gnome-extra/nm-applet)
+case ${1:-all} in
+ core) set -- "${core[@]}";;
+ apps) set -- "${apps[@]}";;
+ all) set -- "${core[@]}" "${apps[@]}";;
+ plan) printf '%s\n' "${core[@]}" "${apps[@]}";exit;;
+ *) echo "Usage: $0 [core|apps|all|plan]" >&2;exit 2;;
+esac
+[[ $EUID == 0 && -f /etc/gentoo-release ]] || { echo 'Run in your Gentoo target as root.' >&2;exit 1; }
+exec emerge --ask --changed-use "$@"

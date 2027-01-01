@@ -1,0 +1,14 @@
+#!/bin/bash
+set -u
+status=0
+for app in python3 xinit startx picom feh xprop xsetroot wmctrl dbus-run-session xfe st; do
+ if ! command -v "$app" >/dev/null; then echo "Missing $app";status=1;fi
+done
+for app in chromium gimp ark steam fetch arandr pavucontrol nm-connection-editor i3lock;do
+ command -v "$app" >/dev/null || echo "Optional tool missing: $app"
+done
+python3 -c 'import gi,cairo;gi.require_foreign("cairo");gi.require_version("Gtk","3.0");gi.require_version("GdkX11","3.0");from gi.repository import Gtk,GdkX11,Gio' || status=1
+[[ -x "$HOME/.local/bin/heritage-sxwm" ]] || { echo 'Missing patched binary';status=1; }
+[[ -f "$HOME/.config/sxwmrc" ]] || { echo 'Missing sxwmrc';status=1; }
+echo "Core checks exit status $status"
+exit "$status"

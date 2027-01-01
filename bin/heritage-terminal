@@ -1,0 +1,5 @@
+#!/bin/sh
+if command -v fetch >/dev/null && [ -e /var/db/pkg/app-misc ] && ls -d /var/db/pkg/app-misc/fetch-[0-9]* >/dev/null 2>&1; then
+ exec st -e sh -c 'fetch -l gentoo; exec "${SHELL:-/bin/sh}" -i'
+fi
+exec st

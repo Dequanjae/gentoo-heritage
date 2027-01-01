@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+[[ $EUID == 0 && -f /etc/gentoo-release ]] || exit 1
+emerge --ask --noreplace x11-misc/lightdm x11-misc/lightdm-gtk-greeter
+install -Dm644 heritage.desktop /usr/share/xsessions/heritage.desktop
+install -Dm755 xinitrc /usr/local/bin/heritage-login
+if [[ ${1:-} == --theme ]]; then
+ install -Dm644 config/themes/Heritage/gtk-3.0/gtk.css /usr/share/themes/Heritage/gtk-3.0/gtk.css
+ install -Dm644 greeter.conf /etc/lightdm/lightdm-gtk-greeter.conf.d/80-heritage.conf
+fi
+echo 'Session registered. Enable LightDM separately only after user installation.'

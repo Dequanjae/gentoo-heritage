@@ -1,0 +1,8 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+((EUID!=0)) || { echo 'Run user setup as your desktop user.';exit 1; }
+[[ $# == 0 || ( $# == 1 && $1 == --xinitrc ) ]] || exit 2
+python3 -c 'import gi,cairo;gi.require_foreign("cairo");gi.require_version("Gtk","3.0");from gi.repository import Gtk,Gio,GdkPixbuf'
+bash build-sxwm.sh
+exec python3 deploy.py "$@"

@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Gentoo Heritage
+Comment=SXWM black glass session
+Exec=/usr/local/bin/heritage-login
+Type=Application
+DesktopNames=Heritage;

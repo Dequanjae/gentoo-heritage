@@ -1,0 +1,9 @@
+#!/bin/bash
+set -eu
+case ${1:-} in
+ fetch) atom=app-misc/fetch;;
+ steam) atom=games-util/steam-launcher;;
+ appearance) atom=x11-misc/lxappearance;;
+ *) echo "Usage: $0 fetch|steam|appearance";exit 2;;
+esac
+exec emerge --ask --noreplace "$atom"

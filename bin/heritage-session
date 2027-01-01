@@ -1,0 +1,22 @@
+#!/bin/bash
+set -eu
+: "${DISPLAY:?Start from X11 or use startx}"
+base=$HOME/.local/share/heritage
+export PATH="$HOME/.local/bin:$PATH" GTK_THEME=Heritage GDK_BACKEND=x11
+export XCURSOR_SIZE=32
+if [[ -f "$HOME/.icons/Gentoo-Heritage-Grey/index.theme" ]]; then export XCURSOR_THEME=Gentoo-Heritage-Grey; fi
+if [[ -z ${DBUS_SESSION_BUS_ADDRESS:-} && ${1:-} != --bus ]]; then exec dbus-run-session -- "$0" --bus; fi
+state=$HOME/.local/state/heritage
+mkdir -p "$state"
+exec >>"$state/session.log" 2>&1
+if [[ -n ${XCURSOR_THEME:-} ]]; then printf 'Xcursor.theme: %s\nXcursor.size: 32\n' "$XCURSOR_THEME" | xrdb -merge; fi
+xsetroot -cursor_name left_ptr -solid '#243443' || :
+pids=()
+cleanup(){ for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || :; done; }
+trap cleanup EXIT
+trap 'exit 0' INT TERM HUP
+picom --config "$base/picom/${HERITAGE_PICOM:-picom}.conf" & pids+=($!)
+"$base/shell/wallpaper.sh" & pids+=($!)
+python3 "$base/shell/dock.py" & pids+=($!)
+"$HOME/.local/bin/heritage-sxwm" & wm=$!; pids+=($wm)
+wait "$wm"

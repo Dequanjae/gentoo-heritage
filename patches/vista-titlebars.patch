@@ -1,0 +1,669 @@
+diff --git a/Makefile b/Makefile
+--- a/Makefile
++++ b/Makefile
+@@ -2,10 +2,10 @@ CC = cc
+ 
+ PREFIX = /usr/local
+ 
+-LIBS = -lX11 -lXinerama -lXcursor
++LIBS = -lXft -lXrender -lXext -lX11 -lXinerama -lXcursor
+ 
+ CPPFLAGS = -D_DEFAULT_SOURCE -D_XOPEN_SOURCE=700
+-CFLAGS = -std=c99 -pedantic -Wall -Wextra -O2 ${CPPFLAGS} -I/usr/X11R6/include
++CFLAGS = -std=c99 -pedantic -Wall -Wextra -O2 ${CPPFLAGS} -I/usr/X11R6/include $(shell pkg-config --cflags xft)
+ LDFLAGS = ${LIBS} -L/usr/X11R6/lib
+ 
+ SRC = sxwm.c parser.c utils.c
+diff --git a/sxwm.c b/sxwm.c
+--- a/sxwm.c
++++ b/sxwm.c
+@@ -213,7 +213,7 @@ static int mon_cnt = 0;
+ static int scrw = 0;
+ static int scrh = 0;
+ static Bool running = False;
+-static Bool global_floating = False;
++static Bool global_floating = True;
+ static Mask numlock_mask = 0;
+ static Mask mode_switch_mask = 0;
+ 
+@@ -1661,13 +1661,19 @@ void resize_win_up(void)
+ 	resize_win(UP);
+ }
+ 
++#include "titlebar.h"
++
+ static void run(void)
+ {
+ 	running = True;
+ 	XEvent xev;
++	tb_sync();
+ 	while (running) {
+ 		XNextEvent(dpy, &xev);
+-		xev_case(&xev);
++		if (!tb_event(&xev))
++			xev_case(&xev);
++		if (running) tb_sync();
+ 	}
++	tb_finish();
+ }
+ 
+diff --git a/amethyst_render.h b/amethyst_render.h
+new file mode 100644
+--- /dev/null
++++ b/amethyst_render.h
+@@ -0,0 +1,133 @@
++/* Original Amethyst glass palette and pixel renderer, independent of X11. */
++#ifndef AMETHYST_RENDER_H
++#define AMETHYST_RENDER_H
++#include <stdint.h>
++#define TB_H 32
++#define TB_F 8
++#define TB_RADIUS 9
++enum { TB_NONE = 0, TB_MINIMIZE, TB_MAXIMIZE, TB_CLOSE };
++typedef struct { int x, y, w, h; } TbRect;
++static int tb_clamp(int x, int lo, int hi) { return x < lo ? lo : x > hi ? hi : x; }
++static int tb_mix(int a, int b, int t)
++{
++    t = tb_clamp(t, 0, 255);
++    int r = (((a >> 16) & 255) * (255-t) + ((b >> 16) & 255) * t + 127) / 255;
++    int g = (((a >> 8) & 255) * (255-t) + ((b >> 8) & 255) * t + 127) / 255;
++    int l = ((a & 255) * (255-t) + (b & 255) * t + 127) / 255;
++    return (r << 16) | (g << 8) | l;
++}
++static uint32_t tb_argb(int c, int a, int alpha)
++{
++    if (!alpha) a = 255;
++    unsigned r = ((c >> 16) & 255) * a / 255;
++    unsigned g = ((c >> 8) & 255) * a / 255;
++    unsigned b = (c & 255) * a / 255;
++    return ((uint32_t)a << 24) | (r << 16) | (g << 8) | b;
++}
++/* Wide close pill, with separate smaller buttons. Collapse controls on tiny dialogs. */
++static TbRect tb_rect(int w, int id)
++{
++    int right = w - 8;
++    int cw = w < 46 ? tb_clamp(w-12, 0, 36) : 38;
++    TbRect r = {0, 5, 0, 22};
++    if (id == TB_CLOSE) { r.x = right-cw; r.w = cw; }
++    if (id == TB_MAXIMIZE && w >= 85) { r.x = right-cw-29; r.w = 26; }
++    if (id == TB_MINIMIZE && w >= 114) { r.x = right-cw-58; r.w = 26; }
++    return r;
++}
++static int tb_hit(int w, int x, int y)
++{
++    for (int i = TB_MINIMIZE; i <= TB_CLOSE; i++) {
++        TbRect r = tb_rect(w, i);
++        if (r.w && x >= r.x && x < r.x+r.w && y >= r.y && y < r.y+r.h) return i;
++    }
++    return TB_NONE;
++}
++static int tb_title_end(int w)
++{
++    for (int i = TB_MINIMIZE; i <= TB_CLOSE; i++) {
++        TbRect r = tb_rect(w, i);
++        if (r.w) return r.x-7;
++    }
++    return w-8;
++}
++static int tb_round_out(int x, int y, int w, int h, int r)
++{
++    int dx = x < r ? r-1-x : x >= w-r ? x-(w-r) : 0;
++    int dy = y < r ? r-1-y : y >= h-r ? y-(h-r) : 0;
++    return dx && dy && dx*dx+dy*dy >= r*r;
++}
++static int tb_glyph(int id, int dx, int dy, int maximized)
++{
++    int ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
++    if (id == TB_CLOSE) return ax <= 5 && ay <= 5 && ax-ay <= 1 && ay-ax <= 1;
++    if (id == TB_MINIMIZE) return ax <= 5 && dy >= 3 && dy <= 4;
++    if (maximized) {
++        int front = dx >= -5 && dx <= 2 && dy >= -2 && dy <= 5 &&
++            (dx == -5 || dx == 2 || dy == -2 || dy == 5);
++        int back = dx >= -2 && dx <= 5 && dy >= -5 && dy <= 2 &&
++            (dy == -5 || dx == 5 || (dy == 2 && dx > 2) || (dx == -2 && dy < -2));
++        return front || back;
++    }
++    return ax <= 5 && ay <= 4 && (ax == 5 || ay == 4 || dy == -3);
++}
++static uint32_t tb_pixel(int x, int y, int w, int h, int active,
++                         int hover, int pressed, int maximized, int alpha)
++{
++    if (x < 0 || y < 0 || x >= w || y >= h) return 0;
++    if (x >= TB_F && x < w-TB_F && y >= TB_H && y < h-TB_F) return 0;
++    int rad = tb_clamp((w < h ? w : h)/2, 1, TB_RADIUS);
++    if (tb_round_out(x, y, w, h, rad)) return 0;
++    const int base = active ? 0x303030 : 0x454545;
++    const int light = active ? 0xe0e0e0 : 0xbcbcbc;
++    const int dark = active ? 0x101010 : 0x202020;
++    int c = base, a = active ? 100 : 115;
++    if (y < TB_H) {
++        if (y < 14) {
++            c = tb_mix(light, base, 90 + y*8);
++            a = active ? 145-y*2 : 150-y*2;
++        } else {
++            c = tb_mix(dark, base, 110 + (y-14)*6);
++            a = active ? 110 : 125;
++        }
++        /* One soft diagonal reflection, not a moving repeating texture. */
++        int distance = x + y*3 - w/3;
++        if (distance < 0) distance = -distance;
++        if (distance < 85) c = tb_mix(c, light, (85-distance)/2);
++    } else {
++        c = tb_mix(dark, base, 158);
++    }
++    int outer = x == 0 || y == 0 || x == w-1 || y == h-1 ||
++                tb_round_out(x-1,y-1,w-2,h-2,rad-1);
++    if (outer) { c = light; a = 225; }
++    else if (x == 1 || y == 1 || x == w-2 || y == h-2) {
++        c = tb_mix(c, 0xffffff, 85); a = 216;
++    }
++    if (x >= TB_F-2 && x <= w-TB_F+1 && y >= TB_H-2 && y <= h-TB_F+1) {
++        c = tb_mix(light, base, 72); a = 234;
++        if (x >= TB_F-1 && x <= w-TB_F && y >= TB_H-1 && y <= h-TB_F) {
++            c = dark; a = 244;
++        }
++    }
++    int id = tb_hit(w,x,y);
++    if (id) {
++        TbRect r = tb_rect(w,id);
++        int bx = x-r.x, by = y-r.y;
++        if (!tb_round_out(bx,by,r.w,r.h,5)) {
++            int top = active ? 0xb5b5b5 : 0x909090;
++            int bottom = active ? 0x303030 : 0x404040;
++            if (id == TB_CLOSE) { top = active ? 0xee846e : 0xa69592; bottom = active ? 0x9e2418 : 0x674d49; }
++            if (hover == id) { top = tb_mix(top,0xffffff,72); bottom = tb_mix(bottom,0xeeeeee,71); }
++            if (pressed == id && hover == id) { top = tb_mix(top,0x181818,110); bottom = tb_mix(bottom,0x181818,115); }
++            c = tb_mix(top,bottom,by*255/(r.h-1)); a = 244;
++            if (bx == 0 || by == 0 || bx == r.w-1 || by == r.h-1) {
++                c = tb_mix(c, light, 100); a = 248;
++            }
++            if (r.w >= 16 && tb_glyph(id,bx-r.w/2,by-r.h/2,maximized)) {
++                c = 0xffffff; a = 255;
++            }
++        }
++    }
++    return tb_argb(c,a,alpha);
++}
++#endif
+diff --git a/titlebar.h b/titlebar.h
+new file mode 100644
+--- /dev/null
++++ b/titlebar.h
+@@ -0,0 +1,477 @@
++/* Amethyst window decorations. Included once by sxwm.c. */
++#include <X11/extensions/shape.h>
++#include <X11/extensions/Xrender.h>
++#include <X11/Xft/Xft.h>
++#include <X11/cursorfont.h>
++#include <X11/Xatom.h>
++#include <X11/Xutil.h>
++#include "amethyst_render.h"
++
++#define TB_MAX 128
++#define TB_PARK_X (-20000)
++#define TB_LEFT 1
++#define TB_RIGHT 2
++#define TB_TOP 4
++#define TB_BOTTOM 8
++#define TB_MOVE 16
++
++typedef struct {
++    Window win, bar;
++    Pixmap pix;
++    Bool visible, minimized, maximized;
++    int min_x, min_y;
++    int restore_x, restore_y, restore_w, restore_h;
++    int max_x, max_y, max_w, max_h;
++    int x, y, w, h, dw, dh, active, hover, pressed, draw_hover, draw_pressed, draw_max;
++    int drag, drag_x, drag_y, start_x, start_y, start_w, start_h;
++    unsigned long name_hash;
++} Bar;
++static Bar bars[TB_MAX];
++static XVisualInfo tb_vi;
++static Visual *tb_visual;
++static int tb_depth, tb_alpha, tb_ready;
++static Colormap tb_cmap;
++static XftFont *tb_font;
++static XftColor tb_ink, tb_shadow;
++static Bool tb_colors;
++static Atom tb_name_atom, tb_utf8_atom, tb_state_atom, tb_hidden_atom, tb_change_state_atom;
++static Cursor tb_cursors[5];
++
++static Client *tb_client(Window w)
++{
++    for (Client *c = managed_clients; c; c = c->managed_next)
++        if (c->win == w) return c;
++    return NULL;
++}
++static Bar *tb_find(Window w)
++{
++    if (!w) return NULL;
++    for (int i = 0; i < TB_MAX; i++)
++        if (bars[i].win && (bars[i].bar == w || bars[i].win == w)) return &bars[i];
++    return NULL;
++}
++static Bool tb_init(void)
++{
++    if (tb_ready) return tb_ready > 0;
++    int screen = DefaultScreen(dpy), e, er;
++    if (!XShapeQueryExtension(dpy, &e, &er)) {
++        tb_ready = -1; return False;
++    }
++    tb_visual = DefaultVisual(dpy,screen);
++    tb_depth = DefaultDepth(dpy,screen);
++    int n = 0;
++    XVisualInfo match = { .screen = screen, .depth = 32, .class = TrueColor };
++    XVisualInfo *list = XGetVisualInfo(dpy,VisualScreenMask|VisualDepthMask|VisualClassMask,&match,&n);
++    for (int i = 0; list && i < n; i++) {
++        XRenderPictFormat *f = XRenderFindVisualFormat(dpy,list[i].visual);
++        if (f && f->type == PictTypeDirect && f->direct.alphaMask &&
++            list[i].red_mask == 0xff0000 && list[i].green_mask == 0xff00 && list[i].blue_mask == 0xff) {
++            tb_vi = list[i]; tb_visual = tb_vi.visual; tb_depth = 32; tb_alpha = 1; break;
++        }
++    }
++    if (list) XFree(list);
++    if (tb_visual->class!=TrueColor || tb_visual->red_mask!=0xff0000 ||
++        tb_visual->green_mask!=0xff00 || tb_visual->blue_mask!=0xff) {
++        tb_ready=-1;return False;
++    }
++    tb_cmap = XCreateColormap(dpy,root,tb_visual,AllocNone);
++    tb_font = XftFontOpenName(dpy,screen,"DejaVu Sans:bold:size=10");
++    if (!tb_font) tb_font = XftFontOpenName(dpy,screen,"sans:size=10");
++    XRenderColor white = {0xffff,0xf6ff,0xffff,0xffff};
++    XRenderColor shade = {0x0900,0x0900,0x0900,0xcc00};
++    if (XftColorAllocValue(dpy,tb_visual,tb_cmap,&white,&tb_ink)) {
++        if (XftColorAllocValue(dpy,tb_visual,tb_cmap,&shade,&tb_shadow)) tb_colors = True;
++        else XftColorFree(dpy,tb_visual,tb_cmap,&tb_ink);
++    }
++    tb_name_atom = XInternAtom(dpy,"_NET_WM_NAME",False);
++    tb_utf8_atom = XInternAtom(dpy,"UTF8_STRING",False);
++    tb_state_atom = XInternAtom(dpy,"_NET_WM_STATE",False);
++    tb_hidden_atom = XInternAtom(dpy,"_NET_WM_STATE_HIDDEN",False);
++    tb_change_state_atom = XInternAtom(dpy,"WM_CHANGE_STATE",False);
++    tb_cursors[0] = XCreateFontCursor(dpy,XC_left_ptr);
++    tb_cursors[1] = XCreateFontCursor(dpy,XC_sb_h_double_arrow);
++    tb_cursors[2] = XCreateFontCursor(dpy,XC_sb_v_double_arrow);
++    tb_cursors[3] = XCreateFontCursor(dpy,XC_bottom_right_corner);
++    tb_cursors[4] = XCreateFontCursor(dpy,XC_fleur);
++    tb_ready = 1;
++    return True;
++}
++static char *tb_name(Window win)
++{
++    Atom type; int format; unsigned long items, after; unsigned char *value = NULL;
++    if (XGetWindowProperty(dpy,win,tb_name_atom,0,1024,False,tb_utf8_atom,
++                           &type,&format,&items,&after,&value) == Success &&
++        type == tb_utf8_atom && format == 8 && value) return (char *)value;
++    if (value) XFree(value);
++    char *name = NULL;
++    XFetchName(dpy,win,&name);
++    return name;
++}
++static void tb_shape(Bar *b, int w, int h)
++{
++    int r = tb_clamp((w < h ? w : h)/2,1,TB_RADIUS);
++    XRectangle rects[2*TB_RADIUS+4];
++    int n = 0;
++    for (int y = 0; y < r; y++) {
++        int inset = 0;
++        while (inset < r && tb_round_out(inset,y,w,h,r)) inset++;
++        rects[n++] = (XRectangle){inset,y,w-2*inset,1};
++        if (y < TB_F) rects[n++] = (XRectangle){inset,h-1-y,w-2*inset,1};
++    }
++    rects[n++] = (XRectangle){0,r,w,TB_H-r};
++    rects[n++] = (XRectangle){0,TB_H,TB_F,h-TB_H-TB_F};
++    rects[n++] = (XRectangle){w-TB_F,TB_H,TB_F,h-TB_H-TB_F};
++    /* Complete the bottom edge when the corner radius is smaller. */
++    if (TB_F > r) rects[n++] = (XRectangle){0,h-TB_F,w,TB_F-r};
++    /* Clip the frame window to its visible ring so input reaches the client. */
++    XShapeCombineRectangles(dpy,b->bar,ShapeBounding,0,0,rects,n,ShapeSet,Unsorted);
++}
++static void tb_draw(Client *c, Bar *b, int w, int h)
++{
++    int on = workspaces[ws_cur].focused == c;
++    char *name = tb_name(c->win);
++    unsigned long sum = 5381;
++    for (char *p = name; p && *p; p++) sum = sum*33+(unsigned char)*p;
++    if (b->pix && b->dw == w && b->dh == h && b->active == on &&
++        b->name_hash == sum && b->draw_hover == b->hover &&
++        b->draw_pressed == b->pressed && b->draw_max == b->maximized) {
++        if (name) XFree(name);
++        return;
++    }
++    Pixmap pix = XCreatePixmap(dpy,b->bar,w,h,tb_depth);
++    GC gc = XCreateGC(dpy,pix,0,NULL);
++    XImage *im = XCreateImage(dpy,tb_visual,tb_depth,ZPixmap,0,NULL,w,h,32,0);
++    if (!im || !(im->data = calloc((size_t)im->bytes_per_line,(size_t)h))) {
++        if (im) XDestroyImage(im);
++        XFreeGC(dpy,gc); XFreePixmap(dpy,pix);
++        if (name) XFree(name);
++        return;
++    }
++    /* Only paint the visible glass. calloc clears the unused client hole. */
++    for (int y = 0; y < h; y++) {
++        int x = 0;
++        while (x < w) {
++            if (y >= TB_H && y < h-TB_F && x == TB_F) x = w-TB_F;
++            uint32_t p = tb_pixel(x,y,w,h,on,b->hover,b->pressed,b->maximized,tb_alpha);
++            if (!tb_alpha) p &= 0x00ffffff;
++            XPutPixel(im,x++,y,p);
++        }
++    }
++    XPutImage(dpy,pix,gc,im,0,0,0,0,w,h);
++    XDestroyImage(im);
++    XFreeGC(dpy,gc);
++    int title_w = tb_title_end(w)-12;
++    if (name && *name && tb_font && tb_colors && title_w > 0) {
++        XftDraw *xd = XftDrawCreate(dpy,pix,tb_visual,tb_cmap);
++        if (xd) {
++            XRectangle clip = {12,2,title_w,TB_H-3};
++            int line = (TB_H-tb_font->ascent-tb_font->descent)/2+tb_font->ascent;
++            XftDrawSetClipRectangles(xd,0,0,&clip,1);
++            XftDrawStringUtf8(xd,&tb_shadow,tb_font,13,line+1,(FcChar8*)name,(int)strlen(name));
++            XftDrawStringUtf8(xd,&tb_ink,tb_font,12,line,(FcChar8*)name,(int)strlen(name));
++            XftDrawDestroy(xd);
++        }
++    }
++    XSetWindowBackgroundPixmap(dpy,b->bar,pix);
++    if (b->pix) XFreePixmap(dpy,b->pix);
++    b->pix = pix;
++    if (b->dw != w || b->dh != h) tb_shape(b,w,h);
++    b->dw=w; b->dh=h; b->active=on; b->name_hash=sum;
++    b->draw_hover=b->hover; b->draw_pressed=b->pressed; b->draw_max=b->maximized;
++    XClearWindow(dpy,b->bar);
++    if (name) XFree(name);
++}
++/* Preserve unrelated EWMH state atoms while advertising the parked window
++   to taskbars as hidden. This is an EWMH-visible workaround, not unmapping. */
++static void tb_hidden(Window win,Bool hidden)
++{
++    Atom type;int format;unsigned long count,after;unsigned char *data=NULL;
++    if (XGetWindowProperty(dpy,win,tb_state_atom,0,1024,False,XA_ATOM,
++                           &type,&format,&count,&after,&data)!=Success) return;
++    if (after || (type!=None && (type!=XA_ATOM || format!=32))) {
++        if(data) XFree(data);
++        return;
++    }
++    Atom values[1025];
++    unsigned long n=0;Bool was_hidden=False;
++    for(unsigned long i=0;data && i<count;i++) {
++        Atom a=((Atom *)data)[i];
++        if(a==tb_hidden_atom) was_hidden=True;
++        else values[n++]=a;
++    }
++    if(data) XFree(data);
++    if(hidden==was_hidden) return;
++    if(hidden) values[n++]=tb_hidden_atom;
++    XChangeProperty(dpy,win,tb_state_atom,XA_ATOM,32,PropModeReplace,(unsigned char *)values,(int)n);
++}
++static void tb_restore(Bar *b, Client *c)
++{
++    if (!b || !c || !b->minimized) return;
++    b->minimized = False;
++    tb_hidden(c->win,False);
++    if (c->x == TB_PARK_X) {
++        c->x=b->min_x; c->y=b->min_y;
++        XMoveWindow(dpy,c->win,c->x,c->y);
++    }
++}
++static void tb_unmap(Bar *b)
++{
++    if (b->visible) { XUnmapWindow(dpy,b->bar); b->visible=False; }
++    if (b->pix) {
++        XSetWindowBackground(dpy,b->bar,0);
++        XFreePixmap(dpy,b->pix); b->pix=None;
++    }
++    b->hover=b->pressed=b->drag=0;
++}
++static void tb_drop(Bar *b)
++{
++    if (b->pix) XFreePixmap(dpy,b->pix);
++    if (b->bar) XDestroyWindow(dpy,b->bar);
++    memset(b,0,sizeof(*b));
++}
++static void tb_restack(void)
++{
++    Bool any=False;
++    for(int i=0;i<TB_MAX;i++) if(bars[i].visible) {any=True;break;}
++    if(!any) return;
++    Window rr, parent, *children = NULL;
++    unsigned n = 0;
++    if (!XQueryTree(dpy,root,&rr,&parent,&children,&n)) return;
++    for (int i=0; i<TB_MAX; i++) {
++        Bar *b=&bars[i];
++        if (!b->visible) continue;
++        for (unsigned j=0; j<n; j++) if (children[j] == b->win) {
++            if (!j || children[j-1] != b->bar) {
++                XWindowChanges ch = {.sibling=b->win,.stack_mode=Below};
++                XConfigureWindow(dpy,b->bar,CWSibling|CWStackMode,&ch);
++            }
++            break;
++        }
++    }
++    if (children) XFree(children);
++}
++static void tb_sync(void)
++{
++    if (!tb_init()) return;
++    for (int i=0;i<TB_MAX;i++) if (bars[i].win && !tb_client(bars[i].win)) tb_drop(&bars[i]);
++    for (Client *c=managed_clients;c;c=c->managed_next) {
++        Bar *b=tb_find(c->win);
++        Bool decorated = !c->fullscreen && c->list->type != LIST_TILED;
++        Bool want = c->mapped && decorated;
++        if (!b) {
++            if (!want) continue;
++            for (int i=0;i<TB_MAX&&!b;i++) if (!bars[i].win) b=&bars[i];
++            if (!b) continue;
++            XSetWindowAttributes a = {.override_redirect=True,.colormap=tb_cmap,
++                .background_pixel=0,.border_pixel=0,
++                .event_mask=ButtonPressMask|ButtonReleaseMask|PointerMotionMask|EnterWindowMask|LeaveWindowMask,
++                .cursor=tb_cursors[0]};
++            b->win=c->win;
++            b->bar=XCreateWindow(dpy,root,0,0,1,1,0,tb_depth,InputOutput,tb_visual,
++                CWOverrideRedirect|CWEventMask|CWColormap|CWBackPixel|CWBorderPixel|CWCursor,&a);
++            XWindowAttributes wa;
++            if (XGetWindowAttributes(dpy,c->win,&wa))
++                XSelectInput(dpy,c->win,wa.your_event_mask|PropertyChangeMask|FocusChangeMask);
++            XClassHint hint={"AmethystFrame","AmethystFrame"};
++            XSetClassHint(dpy,b->bar,&hint);
++            /* Keep the titlebar inside the monitor's reserved work area. */
++            Monitor *mo=&mons[c->mon];
++            if (c->y < mo->y+mo->res.top+TB_H) {
++                c->y=mo->y+mo->res.top+TB_H;
++                XMoveWindow(dpy,c->win,c->x,c->y);
++            }
++        }
++        if (!decorated) tb_restore(b,c);
++        if (want && b->minimized && c->x!=TB_PARK_X) {
++            b->min_x=c->x; b->min_y=c->y; c->x=TB_PARK_X;
++            XMoveWindow(dpy,c->win,c->x,c->y);
++        }
++        if (!want || b->minimized) { tb_unmap(b); continue; }
++        if (b->maximized && (c->x!=b->max_x || c->y!=b->max_y ||
++            c->w!=b->max_w || c->h!=b->max_h)) b->maximized=False;
++        int border=cfg.border_width;
++        int x=c->x-TB_F,y=c->y-TB_H,w=c->w+2*border+2*TB_F,h=c->h+2*border+TB_H+TB_F;
++        if (w<=2*TB_F || h<=TB_H+TB_F || w>65535 || h>65535) { tb_unmap(b); continue; }
++        if (b->x!=x || b->y!=y || b->w!=w || b->h!=h) {
++            XMoveResizeWindow(dpy,b->bar,x,y,w,h);
++            b->x=x;b->y=y;b->w=w;b->h=h;
++        }
++        tb_draw(c,b,w,h);
++        if (!b->visible && b->pix) { XMapWindow(dpy,b->bar); b->visible=True; }
++    }
++    tb_restack();
++}
++static void tb_close(Client *c)
++{
++    Atom *protocols=NULL; int n=0; Bool supported=False;
++    if (XGetWMProtocols(dpy,c->win,&protocols,&n)) {
++        for (int i=0;i<n;i++) if (protocols[i]==atoms[ATOM_WM_DELETE_WINDOW]) supported=True;
++        if (protocols) XFree(protocols);
++    }
++    if (supported) {
++        XEvent msg={0};
++        msg.xclient.type=ClientMessage;msg.xclient.window=c->win;
++        msg.xclient.message_type=atoms[ATOM_WM_PROTOCOLS];msg.xclient.format=32;
++        msg.xclient.data.l[0]=atoms[ATOM_WM_DELETE_WINDOW];msg.xclient.data.l[1]=CurrentTime;
++        XSendEvent(dpy,c->win,False,NoEventMask,&msg);
++    } else {
++        /* Standard X11 behavior for clients without WM_DELETE_WINDOW. */
++        XKillClient(dpy,c->win);
++    }
++}
++static void tb_maximize(Bar *b,Client *c)
++{
++    Monitor *mo=&mons[c->mon];
++    if (!b->maximized) {
++        int w=mo->w-mo->res.left-mo->res.right-2*cfg.border_width-2*TB_F;
++        int h=mo->h-mo->res.top-(mo->res.bottom<54?54:mo->res.bottom)-TB_H-TB_F-2*cfg.border_width;
++        if (w<=0 || h<=0) return;
++        b->restore_x=c->x;b->restore_y=c->y;b->restore_w=c->w;b->restore_h=c->h;
++        b->max_x=c->x=mo->x+mo->res.left+TB_F;
++        b->max_y=c->y=mo->y+mo->res.top+TB_H;
++        b->max_w=c->w=w;b->max_h=c->h=h;
++    } else {
++        c->x=b->restore_x;c->y=b->restore_y;c->w=b->restore_w;c->h=b->restore_h;
++    }
++    b->maximized=!b->maximized;
++    XMoveResizeWindow(dpy,c->win,c->x,c->y,c->w,c->h);
++}
++static void tb_minimize(Bar *b,Client *c)
++{
++    if (b->minimized) return;
++    b->min_x=c->x;b->min_y=c->y;b->minimized=True;
++    tb_hidden(c->win,True);
++    c->x=TB_PARK_X;
++    XMoveWindow(dpy,c->win,c->x,c->y);
++    if (workspaces[ws_cur].focused!=c) return;
++    for (Client *o=managed_clients;o;o=o->managed_next) {
++        Bar *ob=tb_find(o->win);
++        if (o!=c && o->mapped && !(ob && ob->minimized)) {
++            set_input_focus(o,True,False); return;
++        }
++    }
++    XSetInputFocus(dpy,PointerRoot,RevertToPointerRoot,CurrentTime);
++    Window no_active=None;
++    XChangeProperty(dpy,root,atoms[ATOM_NET_ACTIVE_WINDOW],XA_WINDOW,32,PropModeReplace,
++                    (unsigned char *)&no_active,1);
++}
++static int tb_edge(Bar *b,int x,int y)
++{
++    int e=0;
++    if (x<TB_F) e|=TB_LEFT;
++    else if (x>=b->w-TB_F) e|=TB_RIGHT;
++    if (y<3) e|=TB_TOP;
++    else if (y>=b->h-TB_F) e|=TB_BOTTOM;
++    return e;
++}
++static void tb_cursor(Bar *b,int x,int y)
++{
++    int e=tb_edge(b,x,y);
++    int h=e&(TB_LEFT|TB_RIGHT),v=e&(TB_TOP|TB_BOTTOM);
++    int cursor=h&&v?3:h?1:v?2:0;
++    if (tb_hit(b->w,x,y)) cursor=0;
++    XDefineCursor(dpy,b->bar,tb_cursors[cursor]);
++}
++static void tb_motion(Bar *b,Client *c,XMotionEvent *m)
++{
++    int dx=m->x_root-b->drag_x,dy=m->y_root-b->drag_y;
++    int x=b->start_x,y=b->start_y,w=b->start_w,h=b->start_h;
++    Monitor *mo=&mons[c->mon];
++    if (b->drag==TB_MOVE) {
++        x+=dx;y+=dy;
++        int top=mo->y+mo->res.top+TB_H;
++        if (y<top) y=top;
++    } else {
++        if (b->drag&TB_LEFT) { w=tb_clamp(w-dx,80,32000); x+=b->start_w-w; }
++        if (b->drag&TB_RIGHT) w=tb_clamp(w+dx,80,32000);
++        if (b->drag&TB_TOP) {
++            int top=mo->y+mo->res.top+TB_H;
++            int limit=y+h-50;
++            int new_y=tb_clamp(y+dy,top<limit?top:limit,limit);
++            h+=y-new_y; y=new_y;
++        }
++        if (b->drag&TB_BOTTOM) h=tb_clamp(h+dy,50,32000);
++    }
++    b->maximized=False;
++    c->x=x;c->y=y;c->w=w;c->h=h;
++    XMoveResizeWindow(dpy,c->win,x,y,w,h);
++}
++static Bool tb_event(XEvent *ev)
++{
++    if (ev->type==ClientMessage) {
++        Window w=ev->xclient.window;
++        Bar *target=tb_find(w);Client *client=tb_client(w);
++        if (ev->xclient.message_type==atoms[ATOM_NET_ACTIVE_WINDOW]) tb_restore(target,client);
++        if (ev->xclient.message_type==tb_change_state_atom && ev->xclient.format==32 &&
++            ev->xclient.data.l[0]==IconicState && target && client && target->visible) {
++            tb_minimize(target,client);return True;
++        }
++    }
++    if (ev->type==FocusIn) {
++        Bar *target=tb_find(ev->xfocus.window);
++        if (target && target->minimized && target->win==ev->xfocus.window) {
++            Window focused;int revert;
++            XGetInputFocus(dpy,&focused,&revert);
++            if (focused==target->win) tb_restore(target,tb_client(target->win));
++        }
++    }
++    Bar *b=tb_find(ev->xany.window);
++    if (!b || ev->xany.window!=b->bar) return False;
++    Client *c=tb_client(b->win);
++    if (!c) return True;
++    switch (ev->type) {
++    case EnterNotify:
++        b->hover=tb_hit(b->w,ev->xcrossing.x,ev->xcrossing.y);
++        tb_cursor(b,ev->xcrossing.x,ev->xcrossing.y);break;
++    case LeaveNotify:
++        b->hover=0;break;
++    case MotionNotify:
++        if (b->drag) tb_motion(b,c,&ev->xmotion);
++        else { b->hover=tb_hit(b->w,ev->xmotion.x,ev->xmotion.y);tb_cursor(b,ev->xmotion.x,ev->xmotion.y); }
++        break;
++    case ButtonPress:
++        if (ev->xbutton.button!=Button1) break;
++        set_input_focus(c,True,False);
++        b->hover=b->pressed=tb_hit(b->w,ev->xbutton.x,ev->xbutton.y);
++        if (!b->pressed) {
++            int edge=tb_edge(b,ev->xbutton.x,ev->xbutton.y);
++            if (!edge && ev->xbutton.y>=TB_H) break;
++            if (b->maximized) break; /* click restore before dragging/resizing */
++            b->drag=edge?edge:TB_MOVE;
++            b->drag_x=ev->xbutton.x_root;b->drag_y=ev->xbutton.y_root;
++            b->start_x=c->x;b->start_y=c->y;b->start_w=c->w;b->start_h=c->h;
++            if (b->drag==TB_MOVE) XDefineCursor(dpy,b->bar,tb_cursors[4]);
++        }
++        break;
++    case ButtonRelease:
++        if (ev->xbutton.button==Button1) {
++            int hit=tb_hit(b->w,ev->xbutton.x,ev->xbutton.y), pressed=b->pressed;
++            b->drag=b->pressed=0;b->hover=hit;
++            tb_cursor(b,ev->xbutton.x,ev->xbutton.y);
++            if (pressed && hit==pressed) {
++                if (hit==TB_CLOSE) tb_close(c);
++                else if (hit==TB_MAXIMIZE) tb_maximize(b,c);
++                else if (hit==TB_MINIMIZE) tb_minimize(b,c);
++            }
++        }
++        break;
++    default: break;
++    }
++    return True;
++}
++static void tb_finish(void)
++{
++    if (tb_ready<=0) return;
++    for (int i=0;i<TB_MAX;i++) if (bars[i].win) {
++        tb_restore(&bars[i],tb_client(bars[i].win));
++        tb_drop(&bars[i]);
++    }
++    if (tb_font) XftFontClose(dpy,tb_font);
++    if (tb_colors) {
++        XftColorFree(dpy,tb_visual,tb_cmap,&tb_ink);
++        XftColorFree(dpy,tb_visual,tb_cmap,&tb_shadow);
++    }
++    for(int i=0;i<5;i++) if(tb_cursors[i]) XFreeCursor(dpy,tb_cursors[i]);
++    XFreeColormap(dpy,tb_cmap);
++    tb_ready=0;
++}
