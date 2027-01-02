@@ -18,6 +18,28 @@ For a 1920 × 1080 **outer frame** at four bytes per pixel, the old full upload 
 
 Launcher search builds the sorted application list and folded search text once per open menu. Icon file metadata is checked at most once a second on reuse. Changes appear on a subsequent redraw.
 
+### Measured redraw times
+
+[Virtual X11 verification](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53277103521) compared [aa8145a](https://github.com/Dequanjae/gentoo-heritage/commit/aa8145a3e9da555af348d7f02137cb4d5fe4a160) with [7fe2ad3](https://github.com/Dequanjae/gentoo-heritage/commit/7fe2ad3c42f595a998854e8087a1b99d5cca277a). Both ran on the same 1280 × 800 Xvfb server without Picom. Each column reports a separate process. Times are medians of five batches of 100 synchronized operations. Hover alternated between the two pinned dock apps. Full redraws include the entire surface.
+
+| Measurement | Baseline 1 | Updated 1 | Updated 2 | Baseline 2 |
+| --- | ---: | ---: | ---: | ---: |
+| Dock hover, µs | 157.18 | 53.15 | 54.66 | 157.42 |
+| Dock, µs | 157.37 | 74.33 | 76.22 | 150.06 |
+| Launcher, µs | 386.58 | 239.94 | 292.64 | 386.37 |
+| Settings, µs | 276.71 | 251.28 | 296.65 | 276.35 |
+| Peak client RSS, KiB | 14076 | 14080 | 13800 | 14048 |
+
+Averaging each pair gives 66% less time per hover change, 51% less for the full dock and 31% less for the launcher. Settings varied by more than its 1% average change. The harness compared partial dock pixmaps with full redraws and tested SXWM hover and icon preservation separately. These are virtual server measurements. They do not measure physical display latency, GPU stalls or context switches.
+
+### Optional shared pixmaps
+
+The default path uploads textures with XPutImage. To compare large image uploads on a local X server, start a session with `HERITAGE_SHM=1 startx "$HOME/.local/bin/heritage-session"`. Unset the variable for the default. This feature uses the existing libXext dependency. Small icons, the dock, wallpaper destination and final frame pixmaps stay on the standard path.
+
+Only 32-bit textures of at least 262,144 pixels with a compatible ZPixmap layout qualify. Each eligible source uses a private 0600 segment, marked for deletion after the server attaches. The shell fills the buffer before issuing Render operations and never modifies it while the server can read it. The picture and pixmap are released before detaching. Unsupported servers and failed attachments fall back to regular X11. The one-time setup requires extra X synchronization.
+
+In the [first comparison](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53276736835), uploading and compositing a synthetic 1280 × 800 image averaged 3.39 ms with XPutImage and 5.22 ms with a fresh shared pixmap. The final run also favored standard uploads at 4.86 ms versus 9.02 ms shared. The extra setup cost outweighed the copy savings on these Xvfb runners. The test compares pixels on a server with MIT-SHM enabled and on a second server with the extension disabled. These results do not predict GPU upload timing on NVIDIA hardware.
+
 ## Native RandR and redraw work
 
 The shared monitor code reads logical monitor geometry on startup and RandR events. The dock still checks power and network status on a timer. SXWM uses title and icon property notifications to invalidate unchanged frames. The shell combines adjacent motion events without crossing input boundaries and merges client-list refreshes within an event batch.

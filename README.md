@@ -91,6 +91,6 @@ The installer leaves boot settings and display manager activation alone. Configu
 
 ## Renderer notes
 
-The shell caches icons, window buffers and launcher artwork. The [Xvfb benchmarks](docs/renderer.md) compare synchronized redraw costs and client memory. Physical NVIDIA performance remains unverified.
+The shell caches icons, the Gentoo orb, window buffers and launcher artwork. Hover updates repaint only the affected dock buttons. SXWM sends the visible frame edges and updates title-bar controls individually. Large uploads use regular X11 by default. Optional MIT-SHM support is documented in the renderer notes. The [Xvfb benchmarks](docs/renderer.md) compare synchronized redraw costs and client memory. Physical NVIDIA performance remains unverified.
 
 The shell requires XRender 0.10 or later and a 32-bit ARGB visual. It runs without GTK, Cairo or Pango linked into the shell. Optional applications may still use those libraries. Complex scripts, right-to-left text and automatic font fallback have limited support.
