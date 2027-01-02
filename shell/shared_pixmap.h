@@ -25,7 +25,7 @@ static void shared_release(SharedPixmap *s) {
 static gboolean shared_buffer(SharedPixmap *s,XImage *im) {
     static int supported=-1;
     const char *flag=g_getenv("HERITAGE_SHM");
-    if((flag && !strcmp(flag,"0")) || im->depth!=32 || im->bits_per_pixel!=32 ||
+    if((!flag || strcmp(flag,"1")) || im->depth!=32 || im->bits_per_pixel!=32 ||
        im->bytes_per_line!=4*im->width || (gsize)im->width*im->height<262144) return FALSE;
     if(supported<0) {
         Bool pixmaps=False;

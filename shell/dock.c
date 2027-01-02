@@ -10,15 +10,15 @@ static int ntasks;
 static char battery[20];
 static const char *network;
 static const char *titles[]={"Home","File System","Trash","Documents","Downloads","Pictures"};
-static void art(Canvas *c,Box b,const char *key,const char *fallback,gboolean orb) {
+static void art(Canvas *c,Box b,const char *key,const char *fallback) {
     static GHashTable *artwork;
     if(!artwork) artwork=g_hash_table_new_full(g_str_hash,g_str_equal,NULL,hi_free);
     HeritageImage *pic=g_hash_table_lookup(artwork,key);
     if(!artwork_current(pic)) {
-        pic=pix(key,fallback,orb?38:33);
+        pic=pix(key,fallback,33);
         g_hash_table_insert(artwork,(gpointer)key,pic);
     }
-    dock_art(c,b,pic,orb);
+    dock_art(c,b,pic,FALSE);
 }
 // The client list can change between the property read and XGetClassHint.
 static XErrorHandler previous_handler;
@@ -163,7 +163,7 @@ static void dock_item(Canvas *c,int id,Box b) {
     } else {
         const App *app=&favorites[id-1];
         if(dock.hover==id) bevel(c,b,4,0xffffff,0x72a4cc,0xffffff,.44);
-        art(c,b,app->key,app->fallback,FALSE);
+        art(c,b,app->key,app->fallback);
     }
 }
 void dock_hover(int previous) {
@@ -182,17 +182,28 @@ void dock_hover(int previous) {
 }
 static void dock_draw(View *v,Canvas *c) {
     int w=v->width;
+    Box a[FAVORITE_COUNT],orb={0,2,61,60};
+    static HeritageImage *logo;
+    if(!artwork_current(logo)) {
+        hi_free(logo);
+        logo=pix("gentoo","start-here",38);
+        if(c->background) {
+            XFreePixmap(display,c->background);
+            c->background=None;
+            XRenderColor clear={0};
+            XRenderFillRectangle(display,PictOpSrc,c->dest,&clear,0,0,w,c->height);
+        }
+    }
     if(!c->background) {
         Gradient g={0};
         stop(&g,0,0xffffff,.95);stop(&g,.05,0x8f9daa,.55);stop(&g,.48,0x485360,.51);
         stop(&g,.51,0x070a0e,.67);stop(&g,.93,0x273039,.48);stop(&g,1,0xffffff,.63);
         linear(c,(Box){0,14,w,48},0,&g,0,14,0,62);
+        dock_art(c,orb,logo,TRUE);
         c->background=XCreatePixmap(display,v->id,w,c->height,32);
         XCopyArea(display,c->pixmap,c->background,c->copy,0,0,w,c->height,0,0);
     }
-    Box a[FAVORITE_COUNT],orb={0,2,61,60};
     add_hit(v,orb,0);
-    art(c,orb,"gentoo","start-here",TRUE);
     int right=w-202-(*battery?42:0)-npins*26;
     int appw=MIN(45*FAVORITE_COUNT,MAX(45,right-61));
     grid((Box){61,15,appw,46},a,FAVORITE_COUNT,1,0);
@@ -228,8 +239,16 @@ static void dock_draw(View *v,Canvas *c) {
         bevel(c,b,8,0xff4545,0x990000,0xffffff,1);
         type(c,b,num,10,TRUE,TRUE,0xffffff);
     }
-    g_autoptr(GDateTime) now=g_date_time_new_now_local();
-    g_autofree char *time=g_date_time_format(now,"%I:%M %p"),*date=g_date_time_format(now,"%a, %b %d");
+    static char *time,*date;
+    static gint64 displayed=-1;
+    gint64 minute=g_get_real_time()/G_TIME_SPAN_MINUTE;
+    if(displayed!=minute) {
+        g_autoptr(GDateTime) now=g_date_time_new_now_local();
+        g_free(time); g_free(date);
+        time=g_date_time_format(now,"%I:%M %p");
+        date=g_date_time_format(now,"%a, %b %d");
+        displayed=minute;
+    }
     type(c,(Box){clock.x,19,96,20},time,13,TRUE,TRUE,0xffffff);
     type(c,(Box){clock.x,38,96,18},date,11,FALSE,TRUE,0xffffff);
 }

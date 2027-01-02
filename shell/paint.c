@@ -191,7 +191,13 @@ void icon(Canvas *c,Box b,const char *key,const char *fallback,GIcon *gio,int si
     if(!cache) cache=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,hi_free);
     if(g_hash_table_size(cache)>384) g_hash_table_remove_all(cache);
     g_autofree char *spec=gio?g_icon_to_string(gio):NULL;
-    g_autofree char *id=g_strdup_printf("%d:%s:%s",size,key?key:"",spec?spec:fallback?fallback:"");
+    const char *name=key?key:"",*source=spec?spec:fallback?fallback:"";
+    char small[192];
+    g_autofree char *long_id=NULL;
+    int length=g_snprintf(small,sizeof small,"%d:%s:%s",size,name,source);
+    if(length<0 || (size_t)length>=sizeof small)
+        long_id=g_strdup_printf("%d:%s:%s",size,name,source);
+    const char *id=long_id?long_id:small;
     HeritageImage *p=g_hash_table_lookup(cache,id);
     if(!artwork_current(p)) {
         p=NULL;
@@ -202,7 +208,7 @@ void icon(Canvas *c,Box b,const char *key,const char *fallback,GIcon *gio,int si
             fallback=g_themed_icon_get_names(G_THEMED_ICON(gio))[0];
         }
         if(!p) p=pix(key,fallback,size);
-        g_hash_table_insert(cache,g_steal_pointer(&id),p);
+        g_hash_table_insert(cache,g_strdup(id),p);
     }
     paint_icon(c,b,p);
 }
