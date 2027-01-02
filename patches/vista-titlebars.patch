@@ -231,7 +231,7 @@ diff --git a/sxwm.c b/sxwm.c
  	wlog("Quitting");
  	running = False;
  }
-@@ -1661,14 +1660,26 @@ void resize_win_up(void)
+@@ -1661,14 +1660,34 @@ void resize_win_up(void)
  	resize_win(UP);
  }
  
@@ -250,6 +250,14 @@ diff --git a/sxwm.c b/sxwm.c
 +			tb_sync();
 +			continue;
 +		}
++		/* Keep click ordering. Intermediate coordinates are superseded. */
++		for (int i=0; i<64 && xev.type==MotionNotify && XEventsQueued(dpy,QueuedAlready); i++) {
++			XEvent next;
++			XPeekEvent(dpy,&next);
++			if (next.type!=MotionNotify || next.xmotion.window!=xev.xmotion.window ||
++			    next.xmotion.state!=xev.xmotion.state) break;
++			XNextEvent(dpy,&xev);
++		}
 +		if (!tb_event(&xev))
 +			xev_case(&xev);
 +		if (running) tb_sync();
@@ -259,7 +267,7 @@ diff --git a/sxwm.c b/sxwm.c
  }
  
  static void scan_existing_windows(void)
-@@ -1811,6 +1822,7 @@ static void setup(void)
+@@ -1811,6 +1830,7 @@ static void setup(void)
  	cursors.resize = XcursorLibraryLoadCursor(dpy, "bottom_right_corner");
  	XDefineCursor(dpy, root, cursors.normal);
  
@@ -267,7 +275,7 @@ diff --git a/sxwm.c b/sxwm.c
  	update_mons();
  	update_struts();
  	update_net_client_list();
-@@ -2126,44 +2138,61 @@ static void update_modifier_masks(void)
+@@ -2126,44 +2146,61 @@ static void update_modifier_masks(void)
  
  static void update_mons(void)
  {
@@ -368,7 +376,7 @@ diff --git a/titlebar.h b/titlebar.h
 new file mode 100644
 --- /dev/null
 +++ b/titlebar.h
-@@ -0,0 +1,556 @@
+@@ -0,0 +1,609 @@
 +/* Amethyst window decorations. Included once by sxwm.c. */
 +#include <X11/extensions/shape.h>
 +#include <X11/extensions/Xrender.h>
@@ -396,6 +404,8 @@ new file mode 100644
 +    int max_x, max_y, max_w, max_h;
 +    int x, y, w, h, dw, dh, active, hover, pressed, draw_hover, draw_pressed, draw_max;
 +    int drag, drag_x, drag_y, start_x, start_y, start_w, start_h;
++    char *title;
++    int cursor;
 +    Bool name_dirty;
 +    Bool icon_loaded, has_icon;
 +    uint32_t icon[TB_ICON][TB_ICON];
@@ -560,32 +570,74 @@ new file mode 100644
 +    }
 +    hi_free(icon);
 +}
++/* Scratch buffers are shared by all frames. XPutImage copies the pixels
++ * before returning, so the next edge can reuse the same client memory. */
++static XImage *tb_row, *tb_side, *tb_button;
++static GC tb_gc;
++static XImage *tb_buffer(XImage **slot,int w,int h)
++{
++    if (*slot && (*slot)->width>=w && (*slot)->height>=h) return *slot;
++    XImage *im=XCreateImage(dpy,tb_visual,tb_depth,ZPixmap,0,NULL,w,h,32,0);
++    if (!im) return NULL;
++    im->data=malloc((size_t)im->bytes_per_line*h);
++    if (!im->data) { XDestroyImage(im); return NULL; }
++    if (*slot) XDestroyImage(*slot);
++    return *slot=im;
++}
++static void tb_paint(Bar *b,XImage *im,int w,int h,int on,int x,int y,int width,int height)
++{
++    for (int j=0;j<height;j++) for (int i=0;i<width;i++) {
++        uint32_t p=tb_pixel(x+i,y+j,w,h,on,b->hover,b->pressed,b->maximized,tb_alpha);
++        XPutPixel(im,i,j,tb_alpha?p:p&0xffffff);
++    }
++}
 +static void tb_draw(Client *c, Bar *b, int w, int h)
 +{
-+    int on = workspaces[ws_cur].focused == c;
-+    if (!b->name_dirty && b->icon_loaded && b->pix && b->dw==w && b->dh==h &&
-+        b->active==on && b->draw_hover==b->hover && b->draw_pressed==b->pressed &&
++    int on=workspaces[ws_cur].focused==c;
++    Bool resize=!b->pix || b->dw!=w || b->dh!=h;
++    Bool full=resize || b->active!=on;
++    Bool title=full || b->name_dirty || !b->icon_loaded;
++    if (!title && b->draw_hover==b->hover && b->draw_pressed==b->pressed &&
 +        b->draw_max==b->maximized) return;
-+    char *name = tb_name(c->win);
-+    Pixmap pix = XCreatePixmap(dpy,b->bar,w,h,tb_depth);
-+    GC gc = XCreateGC(dpy,pix,0,NULL);
-+    XImage *im = XCreateImage(dpy,tb_visual,tb_depth,ZPixmap,0,NULL,w,h,32,0);
-+    if (!im || !(im->data = calloc((size_t)im->bytes_per_line,(size_t)h))) {
-+        if (im) XDestroyImage(im);
-+        XFreeGC(dpy,gc); XFreePixmap(dpy,pix);
-+        if (name) XFree(name);
++    if (!tb_gc) tb_gc=XCreateGC(dpy,b->bar,0,NULL);
++    if (!title) {
++        XImage *im=tb_buffer(&tb_button,38,22);
++        if (!im) return;
++        for (int id=TB_MINIMIZE;id<=TB_CLOSE;id++) {
++            if ((b->draw_hover==id)==(b->hover==id) &&
++                (b->draw_pressed==id)==(b->pressed==id) &&
++                (id!=TB_MAXIMIZE || b->draw_max==b->maximized)) continue;
++            TbRect r=tb_rect(w,id);
++            if (!r.w) continue;
++            tb_paint(b,im,w,h,on,r.x,r.y,r.w,r.h);
++            XPutImage(dpy,b->pix,tb_gc,im,0,0,r.x,r.y,r.w,r.h);
++            XSetWindowBackgroundPixmap(dpy,b->bar,b->pix);
++            XClearArea(dpy,b->bar,r.x,r.y,r.w,r.h,False);
++        }
++        b->draw_hover=b->hover; b->draw_pressed=b->pressed; b->draw_max=b->maximized;
 +        return;
 +    }
-+    /* Only paint the visible glass. calloc clears the unused client hole. */
-+    for (int y = 0; y < h; y++) {
-+        int x = 0;
-+        while (x < w) {
-+            if (y >= TB_H && y < h-TB_F && x == TB_F) x = w-TB_F;
-+            uint32_t p = tb_pixel(x,y,w,h,on,b->hover,b->pressed,b->maximized,tb_alpha);
-+            if (!tb_alpha) p &= 0x00ffffff;
-+            XPutPixel(im,x++,y,p);
-+        }
++    XImage *im=tb_buffer(&tb_row,(w+127)&~127,TB_H);
++    int middle=h-TB_H-TB_F;
++    if (!im || (full && !tb_buffer(&tb_side,TB_F,(middle+127)&~127))) return;
++    if (b->name_dirty || !b->pix) {
++        if (b->title) XFree(b->title);
++        b->title=tb_name(c->win);
 +    }
++    char *name=b->title;
++    Pixmap pix=resize?XCreatePixmap(dpy,b->bar,w,h,tb_depth):b->pix;
++    if (full) {
++        /* The shape excludes the centre. Initialize it on the server once. */
++        if (resize) XFillRectangle(dpy,pix,tb_gc,0,0,w,h);
++        for (int side=0;side<2;side++) {
++            int x=side?w-TB_F:0;
++            tb_paint(b,tb_side,w,h,on,x,TB_H,TB_F,middle);
++            XPutImage(dpy,pix,tb_gc,tb_side,0,0,x,TB_H,TB_F,middle);
++        }
++        tb_paint(b,im,w,h,on,0,h-TB_F,w,TB_F);
++        XPutImage(dpy,pix,tb_gc,im,0,0,0,h-TB_F,w,TB_F);
++    }
++    tb_paint(b,im,w,h,on,0,0,w,TB_H);
 +    if (!b->icon_loaded) tb_load_icon(b);
 +    int left=12;
 +    if (b->has_icon && tb_title_end(w)>=left+TB_ICON+6) {
@@ -597,9 +649,7 @@ new file mode 100644
 +        }
 +        left+=TB_ICON+6;
 +    }
-+    XPutImage(dpy,pix,gc,im,0,0,0,0,w,h);
-+    XDestroyImage(im);
-+    XFreeGC(dpy,gc);
++    XPutImage(dpy,pix,tb_gc,im,0,0,0,0,w,TB_H);
 +    int title_w = tb_title_end(w)-left;
 +    if (name && *name && tb_font && tb_colors && title_w > 0) {
 +        XftDraw *xd = XftDrawCreate(dpy,pix,tb_visual,tb_cmap);
@@ -613,13 +663,13 @@ new file mode 100644
 +        }
 +    }
 +    XSetWindowBackgroundPixmap(dpy,b->bar,pix);
-+    if (b->pix) XFreePixmap(dpy,b->pix);
++    if (resize && b->pix) XFreePixmap(dpy,b->pix);
 +    b->pix = pix;
 +    if (b->dw != w || b->dh != h) tb_shape(b,w,h);
 +    b->dw=w; b->dh=h; b->active=on; b->name_dirty=False;
 +    b->draw_hover=b->hover; b->draw_pressed=b->pressed; b->draw_max=b->maximized;
-+    XClearWindow(dpy,b->bar);
-+    if (name) XFree(name);
++    if (full) XClearWindow(dpy,b->bar);
++    else XClearArea(dpy,b->bar,0,0,w,TB_H,False);
 +}
 +/* Preserve unrelated EWMH state atoms while advertising the parked window
 +   to taskbars as hidden. This is an EWMH-visible workaround, not unmapping. */
@@ -666,9 +716,11 @@ new file mode 100644
 +static void tb_drop(Bar *b)
 +{
 +    if (b->pix) XFreePixmap(dpy,b->pix);
++    if (b->title) XFree(b->title);
 +    if (b->bar) XDestroyWindow(dpy,b->bar);
 +    memset(b,0,sizeof(*b));
 +}
++static Bool tb_stack_dirty=True;
 +static void tb_restack(void)
 +{
 +    Bool any=False;
@@ -737,9 +789,9 @@ new file mode 100644
 +            b->x=x;b->y=y;b->w=w;b->h=h;
 +        }
 +        tb_draw(c,b,w,h);
-+        if (!b->visible && b->pix) { XMapWindow(dpy,b->bar); b->visible=True; }
++        if (!b->visible && b->pix) { XMapWindow(dpy,b->bar); b->visible=True; tb_stack_dirty=True; }
 +    }
-+    tb_restack();
++    if (tb_stack_dirty) { tb_stack_dirty=False; tb_restack(); }
 +}
 +static void tb_close(Client *c)
 +{
@@ -810,7 +862,7 @@ new file mode 100644
 +    int h=e&(TB_LEFT|TB_RIGHT),v=e&(TB_TOP|TB_BOTTOM);
 +    int cursor=h&&v?3:h?1:v?2:0;
 +    if (tb_hit(b->w,x,y)) cursor=0;
-+    XDefineCursor(dpy,b->bar,tb_cursors[cursor]);
++    if (b->cursor!=cursor) { b->cursor=cursor; XDefineCursor(dpy,b->bar,tb_cursors[cursor]); }
 +}
 +static void tb_motion(Bar *b,Client *c,XMotionEvent *m)
 +{
@@ -838,6 +890,11 @@ new file mode 100644
 +}
 +static Bool tb_event(XEvent *ev)
 +{
++    switch (ev->type) {
++    case MapNotify: case UnmapNotify: case ReparentNotify: case ConfigureNotify:
++    case CirculateNotify: case DestroyNotify: case ConfigureRequest:
++        tb_stack_dirty=True; break;
++    }
 +    if (ev->type==ClientMessage) {
 +        Window w=ev->xclient.window;
 +        if(w==DefaultRootWindow(dpy) && ev->xclient.format==32 &&
@@ -890,7 +947,7 @@ new file mode 100644
 +            b->drag=edge?edge:TB_MOVE;
 +            b->drag_x=ev->xbutton.x_root;b->drag_y=ev->xbutton.y_root;
 +            b->start_x=c->x;b->start_y=c->y;b->start_w=c->w;b->start_h=c->h;
-+            if (b->drag==TB_MOVE) XDefineCursor(dpy,b->bar,tb_cursors[4]);
++            if (b->drag==TB_MOVE) { b->cursor=4; XDefineCursor(dpy,b->bar,tb_cursors[4]); }
 +        }
 +        break;
 +    case ButtonRelease:
@@ -916,6 +973,10 @@ new file mode 100644
 +        tb_restore(&bars[i],tb_client(bars[i].win));
 +        tb_drop(&bars[i]);
 +    }
++    if (tb_gc) XFreeGC(dpy,tb_gc);
++    if (tb_row) XDestroyImage(tb_row);
++    if (tb_side) XDestroyImage(tb_side);
++    if (tb_button) XDestroyImage(tb_button);
 +    if (tb_font) XftFontClose(dpy,tb_font);
 +    if (tb_colors) {
 +        XftColorFree(dpy,tb_visual,tb_cmap,&tb_ink);

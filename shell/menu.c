@@ -26,6 +26,8 @@ static gboolean all,armed;
 static char *username,*error_text,*browser_name;
 static HeritageImage *avatar;
 static GList *apps;
+static GHashTable *search_terms;
+static gboolean locker;
 static GPtrArray *results;
 static int selected,first,hover,focus,pressed;
 
@@ -39,6 +41,7 @@ void dismiss_menu(void) {
     g_clear_pointer(&error_text,g_free);
     g_clear_pointer(&avatar,hi_free);
     g_clear_pointer(&results,g_ptr_array_unref);
+    g_clear_pointer(&search_terms,g_hash_table_unref);
     g_list_free_full(apps,g_object_unref);
     apps=NULL;
 }
@@ -80,15 +83,23 @@ static void populate(void) {
     armed=FALSE;
     g_ptr_array_set_size(results,0);
     if(!favorites_mode()) {
-        if(!apps) apps=g_list_sort(g_app_info_get_all(),compare);
+        if(!search_terms) {
+            search_terms=g_hash_table_new_full(g_direct_hash,g_direct_equal,NULL,g_free);
+            apps=g_list_sort(g_app_info_get_all(),compare);
+            for(GList *p=apps;p;p=p->next) {
+                GAppInfo *app=p->data;
+                if(!g_app_info_should_show(app)) continue;
+                const char *desc=g_app_info_get_description(app),*exe=g_app_info_get_executable(app);
+                g_autofree char *text=g_strjoin(" ",g_app_info_get_display_name(app),desc?desc:"",exe?exe:"",NULL);
+                g_hash_table_insert(search_terms,app,g_utf8_casefold(text,-1));
+            }
+        }
         g_autofree char *term=g_utf8_casefold(query->str,-1);
         g_auto(GStrv) words=g_strsplit_set(term," \t",-1);
         for(GList *p=apps;p;p=p->next) {
             GAppInfo *app=p->data;
-            if(!g_app_info_should_show(app)) continue;
-            const char *desc=g_app_info_get_description(app),*exe=g_app_info_get_executable(app);
-            g_autofree char *text=g_strjoin(" ",g_app_info_get_display_name(app),desc?desc:"",exe?exe:"",NULL);
-            g_autofree char *fold=g_utf8_casefold(text,-1);
+            const char *fold=g_hash_table_lookup(search_terms,app);
+            if(!fold) continue;
             gboolean match=TRUE;
             for(int i=0;words[i];i++) if(!strstr(fold,words[i])) { match=FALSE; break; }
             if(match) g_ptr_array_add(results,app);
@@ -169,7 +180,6 @@ static void backdrop(Canvas *c) {
     type(c,ui.box[EDITION],"Gentoo Linux",11,FALSE,TRUE,0xffffff);
 }
 static void applications(Canvas *c) {
-    bevel(c,ui.box[PANEL],5,0xffffff,0xf7f7f7,0x697078,1);
     type(c,offset(ui.box[HEADING],3),searching()?"Search results":all?"All applications":"Favorites",11,TRUE,FALSE,0x505458);
     if(!count()) type(c,ui.box[APP_FIRST],"No matching apps",12,FALSE,TRUE,0x454545);
     for(int j=0;j<ui.rows && first+j<count();j++) {
@@ -224,6 +234,7 @@ static void draw(View *w,Canvas *c) {
     // Only the ARGB artwork is cached. Picom still composites the live desktop.
     if(!c->background) {
         backdrop(c);
+        bevel(c,ui.box[PANEL],5,0xffffff,0xf7f7f7,0x697078,1);
         c->background=XCreatePixmap(display,w->id,c->width,c->height,32);
         XCopyArea(display,c->pixmap,c->background,c->copy,0,0,c->width,c->height,0,0);
     }
@@ -239,7 +250,7 @@ static void draw(View *w,Canvas *c) {
     type(c,offset(ask,30),"Ask Larry",11,FALSE,FALSE,0xffffff);
     type(c,ui.box[STATUS],error_text,10,FALSE,FALSE,0xffffff);
     icon(c,ui.box[POWER],"power","system-shutdown",NULL,16);
-    type(c,ui.box[LOCK],resolve("slock")?"Lock":"No lock",11,FALSE,TRUE,0xffffff);
+    type(c,ui.box[LOCK],locker?"Lock":"No lock",11,FALSE,TRUE,0xffffff);
     type(c,ui.box[EXIT_SESSION],armed?"Confirm logout":"End session",11,FALSE,TRUE,0xffffff);
 }
 static void select_index(int next) {
@@ -314,11 +325,11 @@ static void edit(XKeyEvent *e) {
     if((e->state&ControlMask) && (sym==XK_a || sym==XK_A)) { anchor=0; caret=query->len; }
     else if(sym==XK_Delete || sym==XK_BackSpace) {
         if(caret==anchor) anchor=sym==XK_Delete?next:prev;
-        replace("");
+        replace(""); return;
     } else if(sym==XK_Left || sym==XK_Right || sym==XK_End || sym==XK_Home) {
         caret=sym==XK_Left?prev:sym==XK_Right?next:sym==XK_Home?0:(int)query->len;
         if(!(e->state&ShiftMask)) anchor=caret;
-    } else if(len && !(e->state&(ControlMask|Mod1Mask)) && (unsigned char)buf[0]>=32) replace(buf);
+    } else if(len && !(e->state&(ControlMask|Mod1Mask)) && (unsigned char)buf[0]>=32) { replace(buf); return; }
     redraw(&menu);
 }
 static void events(View *v,XEvent *e) {
@@ -362,6 +373,7 @@ void show_menu(void) {
     pressed=hover=focus=-1;
     query=g_string_new("");
     results=g_ptr_array_new();
+    locker=resolve("slock")!=NULL;
     profile();
     menu=(View){.draw=draw,.event=events,.close=dismiss_menu};
     show(&menu,"Heritage Launcher","_NET_WM_WINDOW_TYPE_POPUP_MENU",

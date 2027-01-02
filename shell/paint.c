@@ -1,6 +1,7 @@
 #include "heritage.h"
 #include <X11/Xutil.h>
 #include <math.h>
+#include "shared_pixmap.h"
 
 Box inset(Box b,int n) { return (Box){b.x+n,b.y+n,b.w-2*n,b.h-2*n}; }
 Box offset(Box b,int x) { return (Box){b.x+x,b.y,b.w-x,b.h}; }
@@ -24,9 +25,10 @@ void stop(Gradient *g,double at,unsigned rgb,double alpha) {
     g->positions[g->count]=XDoubleToFixed(at);
     g->colors[g->count++]=rgba(rgb,alpha);
 }
-static XImage *image_new(int w,int h,int depth) {
+static XImage *image_new(int w,int h,int depth,SharedPixmap *shared) {
     XImage *im=XCreateImage(display,DefaultVisual(display,DefaultScreen(display)),depth,ZPixmap,0,NULL,w,h,32,0);
     if(!im) g_error("Cannot create XRender upload buffer");
+    if(shared && shared_buffer(shared,im)) return im;
     im->data=calloc(h,im->bytes_per_line);
     if(!im->data) g_error("Cannot allocate XRender upload buffer");
     return im;
@@ -67,7 +69,7 @@ static Picture mask_for(Box b,int r,gboolean ring) {
     }
     MaskEntry *e=cache+(next++%G_N_ELEMENTS(cache));
     if(e->pic) XRenderFreePicture(display,e->pic);
-    XImage *im=image_new(b.w,b.h,8);
+    XImage *im=image_new(b.w,b.h,8,NULL);
     for(int y=0;y<b.h;y++) for(int x=0;x<b.w;x++) {
         double a=coverage(x+.5,y+.5,b.w,b.h,r);
         if(ring) a-=coverage(x-.5,y-.5,b.w-2,b.h-2,MAX(0,r-1));
@@ -105,11 +107,12 @@ void bevel(Canvas *c,Box b,int radius,unsigned top,unsigned bottom,unsigned edge
     linear(c,b,radius,&g,b.x,b.y,b.x,b.y+b.h);
     border(c,b,radius,edge,MIN(1.,a+.32));
 }
-typedef struct { Picture image,reflection; } Texture;
+typedef struct { Picture image,reflection; SharedPixmap *shared; } Texture;
 static void free_texture(gpointer ptr) {
     Texture *t=ptr;
     XRenderFreePicture(display,t->image);
     if(t->reflection) XRenderFreePicture(display,t->reflection);
+    if(t->shared) { shared_release(t->shared); g_free(t->shared); }
     g_free(t);
 }
 // Icons and their reflections live as long as the cached decoded image.
@@ -123,16 +126,26 @@ static Picture texture(HeritageImage *p,gboolean reflect) {
     if(*result) return *result;
     int w=p->w,h=p->h;
     int height=reflect?MIN(h,8):h;
-    XImage *im=image_new(w,height,32);
+    if(!reflect && (gsize)w*height>=262144) t->shared=g_new0(SharedPixmap,1);
+    XImage *im=image_new(w,height,32,reflect?NULL:t->shared);
+    gboolean native=im->bits_per_pixel==32 &&
+        im->byte_order==(G_BYTE_ORDER==G_LITTLE_ENDIAN?LSBFirst:MSBFirst);
     for(int j=0;j<height;j++) {
         const guint8 *src=p->rgba+(reflect?h-1-j:j)*(4*w);
         for(int i=0;i<w;i++,src+=4) {
             guint a=src[3];
             if(reflect) a=a*.42*(height-j)/height;
-            XPutPixel(im,i,j,a<<24 | (src[0]*a/255)<<16 | (src[1]*a/255)<<8 | src[2]*a/255);
+            guint32 pixel=a<<24 | (src[0]*a/255)<<16 | (src[1]*a/255)<<8 | src[2]*a/255;
+            if(native) ((guint32 *)(im->data+(gsize)j*im->bytes_per_line))[i]=pixel;
+            else XPutPixel(im,i,j,pixel);
         }
     }
-    *result=upload(im);
+    if(!reflect && t->shared && t->shared->pixmap) {
+        *result=XRenderCreatePicture(display,t->shared->pixmap,
+            XRenderFindStandardFormat(display,PictStandardARGB32),0,NULL);
+        im->data=NULL;
+        XDestroyImage(im);
+    } else *result=upload(im);
     return *result;
 }
 void paint_icon(Canvas *c,Box b,HeritageImage *p) {
@@ -164,6 +177,15 @@ void dock_art(Canvas *c,Box b,HeritageImage *p,gboolean orb) {
     if(orb) tint(c,(Box){mid-21,b.y+6,42,20},-1,FALSE,0xffffff,.24);
     else layer(c,(Box){x,y+h+2,w,MIN(h,8)},0,FALSE,texture(p,TRUE));
 }
+// Keep synchronous filesystem lookups out of bursts of pointer events.
+gboolean artwork_current(HeritageImage *p) {
+    if(!p) return FALSE;
+    gint64 now=g_get_monotonic_time();
+    if(now<p->check_after) return TRUE;
+    if(!hi_current(p)) return FALSE;
+    p->check_after=now+G_TIME_SPAN_SECOND;
+    return TRUE;
+}
 void icon(Canvas *c,Box b,const char *key,const char *fallback,GIcon *gio,int size) {
     static GHashTable *cache;
     if(!cache) cache=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,hi_free);
@@ -171,7 +193,7 @@ void icon(Canvas *c,Box b,const char *key,const char *fallback,GIcon *gio,int si
     g_autofree char *spec=gio?g_icon_to_string(gio):NULL;
     g_autofree char *id=g_strdup_printf("%d:%s:%s",size,key?key:"",spec?spec:fallback?fallback:"");
     HeritageImage *p=g_hash_table_lookup(cache,id);
-    if(!hi_current(p)) {
+    if(!artwork_current(p)) {
         p=NULL;
         if(gio && G_IS_FILE_ICON(gio)) {
             g_autofree char *path=g_file_get_path(g_file_icon_get_file(G_FILE_ICON(gio)));

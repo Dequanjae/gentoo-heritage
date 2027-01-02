@@ -63,6 +63,28 @@ int main(int argc,char **argv)
     wait_pixel(d,frame,0x0022aa);
     XDeleteProperty(d,client,icon);
     wait_pixel(d,frame,original);
+    XWindowAttributes a;
+    assert(XGetWindowAttributes(d,frame,&a));
+    int x=a.width-27,y=10;
+    XImage *before=XGetImage(d,frame,x,y,1,1,AllPlanes,ZPixmap);
+    assert(before);
+    unsigned long cold=XGetPixel(before,0,0);
+    XDestroyImage(before);
+    for(int hot=1;hot>=0;hot--) {
+        XEvent motion={.xmotion={.type=MotionNotify,.display=d,.window=frame,
+            .root=DefaultRootWindow(d),.x=hot?x:20,.y=y,.same_screen=True}};
+        assert(XSendEvent(d,frame,False,PointerMotionMask,&motion));
+        int ok=0;
+        for(int i=0;i<60 && !ok;i++) {
+            XImage *sample=XGetImage(d,frame,x,y,1,1,AllPlanes,ZPixmap);
+            assert(sample);
+            ok=(XGetPixel(sample,0,0)!=cold)==hot;
+            XDestroyImage(sample);
+            if(!ok) nanosleep(&(struct timespec){0,25000000},NULL);
+        }
+        assert(ok && pixel(d,frame)==original);
+    }
+    puts("SXWM close hover and icon preservation passed");
     XCloseDisplay(d);
     puts("Live SXWM title icon update and fallback passed");
 }

@@ -14,7 +14,7 @@ static void art(Canvas *c,Box b,const char *key,const char *fallback,gboolean or
     static GHashTable *artwork;
     if(!artwork) artwork=g_hash_table_new_full(g_str_hash,g_str_equal,NULL,hi_free);
     HeritageImage *pic=g_hash_table_lookup(artwork,key);
-    if(!hi_current(pic)) {
+    if(!artwork_current(pic)) {
         pic=pix(key,fallback,orb?38:33);
         g_hash_table_insert(artwork,(gpointer)key,pic);
     }
@@ -155,6 +155,31 @@ static void dock_click(View *v,int i) {
     else if(i>=11 && i<11+npins) open_pin(pin_ids[i-11]);
     else if(i>=16 && i<16+ntasks) wm_message(taskid[i-16],"_NET_ACTIVE_WINDOW");
 }
+static void dock_item(Canvas *c,int id,Box b) {
+    if(id>=16) {
+        int i=id-16;
+        if(dock.hover==id) bevel(c,b,3,0xffffff,0x333333,0xffffff,.5);
+        icon(c,b,taskkey[i],taskkey[i],NULL,25);
+    } else {
+        const App *app=&favorites[id-1];
+        if(dock.hover==id) bevel(c,b,4,0xffffff,0x72a4cc,0xffffff,.44);
+        art(c,b,app->key,app->fallback,FALSE);
+    }
+}
+void dock_hover(int previous) {
+    Canvas *c=&dock.canvas;
+    int ids[]={previous,dock.hover};
+    for(unsigned i=0;i<G_N_ELEMENTS(ids);i++) {
+        int id=ids[i];
+        if(!((id>=1 && id<=FAVORITE_COUNT) || (id>=16 && id<16+ntasks))) continue;
+        Box b=dock.hit[id];
+        // Include the last reflection row below the button.
+        int h=id<16?c->height-b.y:b.h;
+        XCopyArea(display,c->background,c->pixmap,c->copy,b.x,b.y,b.w,h,b.x,b.y);
+        dock_item(c,id,b);
+        XCopyArea(display,c->pixmap,dock.id,c->copy,b.x,b.y,b.w,h,b.x,b.y);
+    }
+}
 static void dock_draw(View *v,Canvas *c) {
     int w=v->width;
     if(!c->background) {
@@ -173,16 +198,14 @@ static void dock_draw(View *v,Canvas *c) {
     grid((Box){61,15,appw,46},a,FAVORITE_COUNT,1,0);
     for(int i=0;i<FAVORITE_COUNT;i++) {
         add_hit(v,a[i],i+1);
-        if(v->hover==i+1) bevel(c,a[i],4,0xffffff,0x72a4cc,0xffffff,.44);
-        art(c,a[i],favorites[i].key,favorites[i].fallback,FALSE);
+        dock_item(c,i+1,a[i]);
     }
     if(ntasks) {
         Box tasks[64];
         grid((Box){65+appw,17,ntasks*40,42},tasks,ntasks,1,1);
         for(int i=0;i<ntasks;i++) {
             add_hit(v,tasks[i],16+i);
-            if(v->hover==16+i) bevel(c,tasks[i],3,0xffffff,0x333333,0xffffff,.5);
-            icon(c,tasks[i],taskkey[i],taskkey[i],NULL,25);
+            dock_item(c,16+i,tasks[i]);
         }
     }
     for(int i=0;i<npins;i++) {

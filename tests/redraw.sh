@@ -10,7 +10,6 @@ for variant in reference candidate; do
     libs='xft xrender libwebp xrandr'
     if [[ $variant == reference ]]; then
         dir=$baseline/shell
-        libs='xft xrender libwebp xinerama'
     fi
     objects=()
     for source in "$dir"/*.c; do
@@ -20,10 +19,14 @@ for variant in reference candidate; do
     cc -std=c11 -O2 -I"$dir" tests/redraw.c "${objects[@]}" \
        -o "$tmp/$variant" $(pkg-config --cflags --libs gio-2.0 $libs x11 xext) -lm
 done
+cc -O2 -std=c11 -ffunction-sections -fdata-sections -Wl,--gc-sections tests/upload.c \
+    -o "$tmp/upload" $(pkg-config --cflags --libs gio-2.0 xft xrender x11 xext) -lm
 export baseline
 xvfb-run -a -s '-screen 0 1280x800x24 -noreset' bash -ec '
     for variant in reference candidate candidate reference; do
         assets="$PWD/personal"
         if [[ $variant == reference ]]; then assets="$baseline/personal"; fi
         "$HOME/$variant" "$variant" "$assets"
-    done'
+    done
+    "$HOME/upload" shared'
+xvfb-run -a -s '-screen 0 1280x800x24 -extension MIT-SHM' "$HOME/upload" fallback

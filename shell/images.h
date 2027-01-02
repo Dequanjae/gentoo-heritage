@@ -7,7 +7,7 @@ typedef struct {
     gpointer texture;
     GDestroyNotify destroy;
     char *path;
-    gint64 modified,changed;
+    gint64 modified,changed,check_after;
     guint64 inode;
 } HeritageImage;
 

@@ -204,7 +204,12 @@ static void dispatch(View *v,XEvent *e) {
         }
     } else if(e->type==MotionNotify || e->type==LeaveNotify) {
         int i=e->type==LeaveNotify?-1:hit(v,e->xmotion.x,e->xmotion.y);
-        if(i!=v->hover) { v->hover=i; redraw(v); }
+        if(i!=v->hover) {
+            int previous=v->hover;
+            v->hover=i;
+            if(v==&dock && v->canvas.background) dock_hover(previous);
+            else redraw(v);
+        }
     } else if(e->type==KeyPress) {
         KeySym k=XLookupKeysym(&e->xkey,0);
         if(k==XK_Return || k==XK_space) {
@@ -250,6 +255,7 @@ static gboolean drain(GSource *s,GSourceFunc f,gpointer data) {
         }
     }
     if(tasks_changed) refresh_tasks();
+    XFlush(display);
     return TRUE;
 }
 void init_display(void) {

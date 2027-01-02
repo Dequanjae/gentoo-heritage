@@ -75,6 +75,8 @@ HeritageImage *pix(const char *,const char *,int);
 void message(const char *);
 gboolean run(const char *,const char *);
 const char *resolve(const char *);
+gboolean artwork_current(HeritageImage *);
+void dock_hover(int previous);
 void start_dock(void);
 void start_inbox(void);
 void start_wallpaper(void);
