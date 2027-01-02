@@ -6,8 +6,8 @@ The reference target is amd64 glibc with the Gentoo 23.0 desktop profile, OpenRC
 
 ~~~bash
 git fetch origin
-git switch main
-git pull --ff-only origin main
+git switch dev/native-randr
+git pull --ff-only origin dev/native-randr
 bash install.sh
 ~~~
 
@@ -17,7 +17,7 @@ The desktop action always includes core. The packages-only, offline plan and pre
 
 | Number | Group | Contents |
 | --- | --- | --- |
-| 1 | core | SXWM, C shell, st, Fetch, slock, xss-lock, xset, elogind, Xorg, Picom, D-Bus, fonts and X11 helpers |
+| 1 | core | SXWM, C shell, st, Fetch, slock, xss-lock, libXrandr, elogind, Xorg, Picom, D-Bus, fonts and X11 helpers |
 | 2 | apps | Flatpak, xdg-desktop-portal and the GTK backend |
 | 4 | development | CMake, Ninja and GDB |
 | 8 | complete | Groups 1, 2 and 4 |
@@ -54,8 +54,8 @@ Rerun the command to update. To remove the app, close it and delete `~/Applicati
 
 - Configure a file manager for `inode/directory`. Folder shortcuts use `xdg-open`.
 - **Screen locking** uses the Portage slock build with its managed permissions. The session starts `xss-lock -- slock`. Set `HERITAGE_LOCK_SECONDS` to 1–32767 seconds before starting Heritage to change the 600-second X11 idle timeout. This replaces the old heritage-locker hook. Avoid running another automatic locker in parallel.
-- **Check locking locally** with `heritage-doctor`, Super+L, then `xset s activate`. Type your password and press Enter to unlock each time. Check `loginctl session-status` and test suspend/resume while present. Sleep locking depends on elogind signals and may race suspend because stock slock does not acknowledge lock readiness to xss-lock. Inspect `~/.local/state/heritage/session.log` if locking fails.
-- Settings shows the current display size and network availability. Optional commands enable more functions when present. Use `xrandr` for an output report, `nmtui` to edit connections and `wpctl` for volume and mute. No native resolution editor or audio device picker ships yet.
+- **Check locking locally** with `heritage-doctor`, Super+L, then wait for the idle timeout (or run `xset s activate` if installed). Type your password and press Enter to unlock each time. Check `loginctl session-status` and test suspend/resume while present. Sleep locking depends on elogind signals and may race suspend because stock slock does not acknowledge lock readiness to xss-lock. Inspect `~/.local/state/heritage/session.log` if locking fails.
+- Settings uses optional `nmtui` for connections and `wpctl` for volume and mute. No native audio device picker ships yet.
 - Configuration changes affect new deployments. Existing personal overrides, installed packages, archive associations and display-manager services stay intact. Review preserved custom shortcuts if you previously used Rofi or i3lock.
 
 ## Stages
@@ -81,6 +81,14 @@ startx "$HOME/.local/bin/heritage-session"
 HERITAGE_PICOM=picom-xrender startx "$HOME/.local/bin/heritage-session"
 ~~~
 
+
+## Display controls
+
+Use menu action 1 to install `x11-libs/libXrandr` and rebuild both programs. RandR 1.5 supplies logical monitor geometry. Older servers use the full X screen as one work area. The installer no longer requests Xinerama, xset or xrdb directly. Other packages may still pull them in.
+
+The arrows on the Display page select active outputs and driver-advertised resolution/refresh pairs. A missing refresh rate means the server supplied no timing. Setting primary takes effect immediately. Multi-output layouts are observed as configured. The page does not enable disconnected outputs or rearrange displays.
+
+Preview applies to a single active, unmirrored output at the origin and requires at least 640 × 480. Confirm within 15 seconds or choose Revert. Closing the settings window also requests rollback. Automatic rollback requires a running shell and the same output configuration. Avoid changing cables during a preview. If the display stays blank, switch to a TTY and restart the X session after saving work where possible. No changes are written to Xorg configuration.
 
 ## Recovery
 

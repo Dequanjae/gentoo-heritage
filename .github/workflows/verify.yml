@@ -41,7 +41,6 @@ jobs:
           done
           bash tests/smoke.sh
           LIBGL_ALWAYS_SOFTWARE=1 HERITAGE_PICOM=picom bash tests/smoke.sh
-          bash tests/randr.sh
       - name: Deploy and restore from the interactive menu in a temporary home
         run: |
           export HOME="$(mktemp -d)"
@@ -65,11 +64,13 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             shell
-            vendor/clay
+            vendor
             personal/icons
       - name: Compare synchronized redraws on Xvfb
         run: |
           bash tests/redraw.sh build/reference
+      - name: Exercise native mode preview and rollback on Xephyr
+        run: bash tests/randr.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:

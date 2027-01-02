@@ -10,6 +10,12 @@ The shell and SXWM share libwebp and NanoSVG. Bundled artwork ships as WebP. PNG
 
 [Desktop guide](docs/desktop.md) · [Installer and recovery](docs/install.md) · [Renderer benchmarks](docs/renderer.md) · [Tests](https://github.com/Dequanjae/gentoo-heritage/actions)
 
+## Native X11 display controls
+
+Open **System Settings → Display** to cycle through active outputs, see the resolution and refresh rate, and set the primary monitor. On one active display, preview a supported mode or rotation and choose **Keep** within 15 seconds. Settings apply to the current session. [Display limitations and recovery](docs/install.md#display-controls)
+
+SXWM and Heritage use libXrandr for monitor changes. Xlib sets the cursor resources and idle timeout. The desktop no longer calls xset, xrdb or the xrandr utility at runtime.
+
 ## What comes with Heritage
 
 **Core** builds patched SXWM and the C shell with the launcher, dock, Larry notifications, wallpaper slideshow, basic settings and power menu. Portage supplies Xorg, Picom, D-Bus, elogind, st, slock and xss-lock. Fetch builds under your user account.
@@ -23,7 +29,7 @@ The shell and SXWM share libwebp and NanoSVG. Bundled artwork ships as WebP. PNG
 From a working Gentoo terminal, run as your **regular desktop user** with Git, Python 3 and sudo or doas available.
 
 ~~~bash
-git clone --branch main https://github.com/Dequanjae/gentoo-heritage.git
+git clone --branch dev/native-randr https://github.com/Dequanjae/gentoo-heritage.git
 cd gentoo-heritage
 bash install.sh
 ~~~
@@ -52,8 +58,8 @@ Save any local changes first. From the repository directory, run as your desktop
 
 ~~~bash
 git fetch origin
-git switch main
-git pull --ff-only origin main
+git switch dev/native-randr
+git pull --ff-only origin dev/native-randr
 bash install.sh
 ~~~
 
@@ -85,6 +91,6 @@ The installer leaves boot settings and display manager activation alone. Configu
 
 ## Renderer notes
 
-The shell caches icons, window buffers and launcher artwork. The [Xvfb comparison](docs/renderer.md) measures redraw times and client memory against the previous Cairo/Pango build. Physical NVIDIA performance remains unverified.
+The shell caches icons, window buffers and launcher artwork. The [Xvfb benchmarks](docs/renderer.md) compare synchronized redraw costs and client memory. Physical NVIDIA performance remains unverified.
 
 The shell requires XRender 0.10 or later and a 32-bit ARGB visual. It runs without GTK, Cairo or Pango linked into the shell. Optional applications may still use those libraries. Complex scripts, right-to-left text and automatic font fallback have limited support.
