@@ -112,13 +112,19 @@ static void navigate(View *v,int id) {
 static void centre(View *v,Canvas *c) {
     int w=v->width,h=v->height;
     const Category *current=&categories[page];
-    fill(c,(Box){0,0,w,h},0xffffff,1);
-    bevel(c,(Box){0,0,w,40},0,0xfdfdfd,0xb6b7b9,0x777777,1);
+    // Cache only invariant chrome. Redraw labels, hit areas and controls live.
+    if(!c->background) {
+        fill(c,(Box){0,0,w,h},0xffffff,1);
+        bevel(c,(Box){0,0,w,40},0,0xfdfdfd,0xb6b7b9,0x777777,1);
+        bevel(c,(Box){41,7,w-50,25},1,0xffffff,0xfefefe,0x999999,1);
+        bevel(c,(Box){0,40,190,h-67},0,0xe6f0fa,0xbdcad8,0x9ba5ac,1);
+        bevel(c,(Box){0,h-27,w,27},0,0xf9f9f9,0xcccccc,0x999999,1);
+        c->background=XCreatePixmap(display,v->id,w,h,32);
+        XCopyArea(display,c->pixmap,c->background,c->copy,0,0,w,h,0,0);
+    }
     button(v,c,(Box){8,7,26,25},0,"‹");
-    bevel(c,(Box){41,7,w-50,25},1,0xffffff,0xfefefe,0x999999,1);
     g_autofree char *path=g_strconcat("System Settings    ›    ",current->title,NULL);
     type(c,(Box){49,6,w-60,26},path,11,FALSE,FALSE,0x354351);
-    bevel(c,(Box){0,40,190,h-67},0,0xe6f0fa,0xbdcad8,0x9ba5ac,1);
     type(c,(Box){14,47,170,30},"Control centre",12,TRUE,FALSE,0x15304c);
     Box nav[7];
     grid((Box){8,82,174,234},nav,1,7,1);
@@ -171,7 +177,6 @@ static void centre(View *v,Canvas *c) {
             type(c,(Box){210,180,w-224,28},info,12,FALSE,FALSE,0x192632);
         }
     }
-    bevel(c,(Box){0,h-27,w,27},0,0xf9f9f9,0xcccccc,0x999999,1);
     type(c,(Box){10,h-27,200,27},"Gentoo Heritage",11,FALSE,FALSE,0x383838);
 }
 static const char *names[]={"Lock","Suspend","Restart","Shut down","Log out"};
