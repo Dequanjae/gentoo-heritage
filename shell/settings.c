@@ -87,18 +87,21 @@ typedef struct {
 static const Category categories[]={
     {"Overview","gear","preferences-system","Adjust your computer",NULL,NULL},
     {"Appearance","gear","preferences-desktop-theme","Glass, wallpaper and desktop effects","Open wallpapers","wallpapers"},
-    {"Display","monitor","video-display","X11 screen dimensions","Show display outputs","st -e sh -c 'xrandr --query; read line'"},
+    {"Display","monitor","video-display","Monitors, resolution and refresh rate",NULL,NULL},
     {"Network","globe","network-wired","Wi-Fi and wired connections","Edit with nmtui","st -e nmtui"},
     {"Sound","speaker","audio-volume-high","Default audio output","Toggle mute","wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"},
     {"Notifications & Larry","larry","dialog-information","Desktop notifications and helpful hints","View notifications","@Show"},
     {"System & Power","drive","system-shutdown","Session information and power preferences","Power options","@power"}
 };
 static void navigate(View *v,int id) {
+    if(page==2 && id>=30) { display_action(v,id); redraw(v); return; }
     if(id<=6) {
+        if(page==2) display_cancel();
+        if(id==2) display_refresh();
         page=id;
         g_autofree char *s=g_strconcat("Gentoo System Settings — ",categories[id].title,NULL);
         title(v,id?s:"Gentoo System Settings");
-    } else if(id==7 && page) choose(categories[page].command);
+    } else if(id==7 && page && page!=2) choose(categories[page].command);
     else if(id==13 || id==14) run(id==13?"wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-":"wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+",NULL);
     else if(id==9 || id==10) set_interval(id==9?-1:1);
     else if(id==11) silence();
@@ -140,18 +143,14 @@ static void centre(View *v,Canvas *c) {
             lines(c,(Box){b.x+53,b.y+38,b.w-55,b.h-40},a->description,11,0x52565c);
             fill(c,(Box){b.x,b.y+b.h-1,b.w,1},0xcccccc,1);
         }
-    } else {
+    } else if(page==2) display_panel(v,c);
+    else {
         type(c,(Box){210,95,w-225,28},current->description,12,FALSE,FALSE,0x445566);
-        const char *tool=page==2?"xrandr":page==3?"nmtui":page==4?"wpctl":NULL;
+        const char *tool=page==3?"nmtui":page==4?"wpctl":NULL;
         if(!tool || resolve(tool)) button(v,c,(Box){210,140,200,30},7,current->action);
         else {
             g_autofree char *note=g_strdup_printf("%s is unavailable on this system.",tool);
             type(c,(Box){210,140,w-225,30},note,12,FALSE,FALSE,0x445566);
-        }
-        if(page==2) {
-            Box m=area();
-            g_autofree char *resolution=g_strdup_printf("Current display   %d × %d",m.w,m.h);
-            type(c,(Box){210,180,w-225,30},resolution,12,FALSE,FALSE,0x192632);
         }
         if(page==3) type(c,(Box){210,180,w-225,30},
             g_network_monitor_get_network_available(g_network_monitor_get_default())?"Network available":"Offline",12,FALSE,FALSE,0x192632);
@@ -200,6 +199,11 @@ static gboolean position(gpointer data) {
         XMoveWindow(display,settings.id,m.x+m.w-settings.width-52,m.y+(m.h-settings.height)/2-10);
     return G_SOURCE_REMOVE;
 }
+static void close_settings(void) { display_cancel(); drop(&settings); }
+void settings_changed(gboolean resized) {
+    if(resized && last) paint_wallpaper(last);
+    if(settings.id && page==2) { display_refresh(); redraw(&settings); }
+}
 void show_settings(gboolean is_power) {
     Box m=area();
     if(is_power) {
@@ -210,7 +214,7 @@ void show_settings(gboolean is_power) {
     } else {
         int w=MIN(m.w-36,724),h=MIN(m.h-128,548);
         if(!settings.id) page=0;
-        settings.draw=centre; settings.click=navigate;
+        settings.close=close_settings; settings.draw=centre; settings.click=navigate;
         show(&settings,"Gentoo System Settings",NULL,(Box){m.x+(m.w-w)/2,m.y+(m.h-h)/2,w,h});
         g_timeout_add(120,position,NULL);
     }

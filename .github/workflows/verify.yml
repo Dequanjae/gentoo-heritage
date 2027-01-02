@@ -13,7 +13,7 @@ jobs:
       - name: Install test dependencies
         run: |
           sudo apt-get -o Acquire::Retries=2 -o Acquire::https::Timeout=20 -o Acquire::http::Timeout=20 update
-          sudo apt-get install -y build-essential pkg-config libx11-dev libxinerama-dev libxcursor-dev libxft-dev libxrender-dev libxext-dev libglib2.0-dev libwebp-dev stterm xdotool xvfb xauth dbus-x11 x11-utils x11-xserver-utils xss-lock python3-dbus python3-gi libnotify-bin picom scrot imagemagick adwaita-icon-theme
+          sudo apt-get install -y build-essential pkg-config libx11-dev libxinerama-dev libxrandr-dev libxcursor-dev libxft-dev libxrender-dev libxext-dev libglib2.0-dev libwebp-dev stterm xdotool xvfb xauth dbus-x11 x11-utils x11-xserver-utils xss-lock python3-dbus python3-gi libnotify-bin picom scrot imagemagick adwaita-icon-theme
       - name: Test, build and start a virtual session
         run: |
           export PATH=/usr/bin:/bin
@@ -26,6 +26,11 @@ jobs:
           grep -F libXrender.so /tmp/shell-deps
           bash install.sh build sxwm
           ldd build/sxwm/sxwm | tee /tmp/wm-deps
+          for exe in build/heritage-shell build/sxwm/sxwm; do
+            readelf -d "$exe" > /tmp/native-deps
+            grep libXrandr /tmp/native-deps
+            if grep libXinerama /tmp/native-deps; then exit 1; fi
+          done
           for binary in build/heritage-shell build/sxwm/sxwm; do
             readelf -d "$binary" > /tmp/direct-deps
             if grep -E 'NEEDED.*libpng' /tmp/direct-deps; then exit 1; fi
@@ -51,10 +56,10 @@ jobs:
           test ! -e "$HOME/.xinitrc"
           test ! -e "$HOME/.local/share/heritage/bin/fetch"
           test ! -e "$HOME/.config/xdg-desktop-portal/heritage-portals.conf"
-      - name: Check out the pinned Cairo reference for comparison
+      - name: Check out the pinned pre-RandR reference for comparison
         uses: actions/checkout@v4
         with:
-          ref: c28bf0a684b88a0cdaca2dd8e61c992970cd4849
+          ref: 961d33b05eb998717120aed732b524156c76adfd
           path: build/reference
           persist-credentials: false
           sparse-checkout: |
@@ -63,7 +68,6 @@ jobs:
             personal/icons
       - name: Compare synchronized redraws on Xvfb
         run: |
-          sudo apt-get install -y libpango1.0-dev libcairo2-dev libgdk-pixbuf-2.0-dev librsvg2-common
           bash tests/redraw.sh build/reference
       - uses: actions/upload-artifact@v4
         if: always()

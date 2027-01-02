@@ -22,6 +22,12 @@ int main(void) {
         grid((Box){10,11,width,height},cells,2,3,4);
         assert(cells[0].x==10 && cells[0].y==11);
         assert(cells[5].x+cells[5].w==10+width && cells[5].y+cells[5].h==11+height);
+        Box shifted[6];
+        grid((Box){31,19,width,height},shifted,2,3,4);
+        for(int k=0;k<6;k++) {
+            assert(shifted[k].x==cells[k].x+21 && shifted[k].y==cells[k].y+8);
+            assert(shifted[k].w==cells[k].w && shifted[k].h==cells[k].h);
+        }
         assert(launcher_hit(&l,-1,-1)==-1);
     }
     assert(launcher_layout(&l,450,478) && l.rows==9);

@@ -100,12 +100,6 @@ static gboolean tick(gpointer data) {
         break;
     }
     if(dir) g_dir_close(dir);
-    Box m=area();
-    if(m.w!=dock.width || m.h!=dock.selected) {
-        drop(&dock); drop(&desktop);
-        start_dock();
-        return G_SOURCE_REMOVE;
-    }
     if(current!=minute || g_strcmp0(old,network) || strcmp(lastbat,battery)) redraw(&dock);
     minute=current;
     return G_SOURCE_CONTINUE;
@@ -163,10 +157,14 @@ static void dock_click(View *v,int i) {
 }
 static void dock_draw(View *v,Canvas *c) {
     int w=v->width;
-    Gradient g={0},*p=&g;
-    stop(p,0,0xffffff,.95);stop(p,.05,0x8f9daa,.55);stop(p,.48,0x485360,.51);
-    stop(p,.51,0x070a0e,.67);stop(p,.93,0x273039,.48);stop(p,1,0xffffff,.63);
-    linear(c,(Box){0,14,w,48},0,p,0,14,0,62);
+    if(!c->background) {
+        Gradient g={0};
+        stop(&g,0,0xffffff,.95);stop(&g,.05,0x8f9daa,.55);stop(&g,.48,0x485360,.51);
+        stop(&g,.51,0x070a0e,.67);stop(&g,.93,0x273039,.48);stop(&g,1,0xffffff,.63);
+        linear(c,(Box){0,14,w,48},0,&g,0,14,0,62);
+        c->background=XCreatePixmap(display,v->id,w,c->height,32);
+        XCopyArea(display,c->pixmap,c->background,c->copy,0,0,w,c->height,0,0);
+    }
     Box a[FAVORITE_COUNT],orb={0,2,61,60};
     add_hit(v,orb,0);
     art(c,orb,"gentoo","start-here",TRUE);
@@ -232,5 +230,11 @@ void start_dock(void) {
     XLowerWindow(display,desktop.id);
     refresh_tasks();
     tick(NULL);
-    g_timeout_add_seconds(2,tick,NULL);
+    static guint timer;
+    if(!timer) timer=g_timeout_add_seconds(2,tick,NULL);
+}
+
+void reflow_dock(void) {
+    drop(&context); drop(&desktop); drop(&dock);
+    start_dock();
 }

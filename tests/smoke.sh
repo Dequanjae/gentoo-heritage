@@ -120,6 +120,11 @@ kill -0 "$session"
 xwininfo -root -tree | grep -i 'system settings'
 settings=$(xdotool search --onlyvisible --name 'Gentoo System Settings' | head -1)
 sleep .4
+xdotool mousemove --window "$settings" 71 164 click 1
+sleep .3
+xwininfo -root -tree | grep -i "Gentoo System Settings .* Display"
+xdotool mousemove --window "$settings" 70 98 click 1
+sleep .3
 xdotool mousemove --window "$settings" 71 130 click 1
 sleep .3
 xwininfo -root -tree | grep -i "Gentoo System Settings .* Appearance"

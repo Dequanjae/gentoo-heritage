@@ -107,7 +107,22 @@ int launcher_hit(const Layout *layout,int x,int y) {
 // Shared Clay grid for the panel, desktop shortcuts, dialogs and action groups.
 // Copy coordinates immediately, before another surface reuses the arena.
 void grid(Box b,Box *cells,int cols,int rows,int gap) {
-    if(cols<1 || rows<1 || cols*rows>100 || b.w<=0 || b.h<=0 || !begin(b.w,b.h)) abort();
+    // Clay owns the arena. Cache only finished boxes, never command pointers.
+    typedef struct { Box b; int cols,rows,gap; Box cells[100]; } Grid;
+    static Grid cache[12];
+    static unsigned next;
+    if(cols<1 || rows<1 || cols>100/rows || b.w<=0 || b.h<=0) abort();
+    for(unsigned i=0;i<12;i++) {
+        Grid *g=&cache[i];
+        if(g->cols==cols && g->rows==rows && g->gap==gap && g->b.w==b.w && g->b.h==b.h) {
+            for(int k=0;k<rows*cols;k++) {
+                cells[k]=g->cells[k];
+                cells[k].x+=b.x-g->b.x; cells[k].y+=b.y-g->b.y;
+            }
+            return;
+        }
+    }
+    if(!begin(b.w,b.h)) abort();
     Clay_BeginLayout();
     CLAY({.layout={.layoutDirection=CLAY_TOP_TO_BOTTOM,.sizing={FILL,FILL},.childGap=gap}}) {
         for(int r=0;r<rows;r++) {
@@ -131,4 +146,7 @@ void grid(Box b,Box *cells,int cols,int rows,int gap) {
         n++;
     }
     if(failed || n!=cols*rows) abort();
+    Grid *g=&cache[next++%12];
+    g->b=b; g->cols=cols; g->rows=rows; g->gap=gap;
+    for(int k=0;k<n;k++) g->cells[k]=cells[k];
 }

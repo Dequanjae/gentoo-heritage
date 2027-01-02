@@ -145,6 +145,7 @@ int main(int argc,char **argv) {
         return 64;
     }
     init_display();
+    session_defaults();
     base=g_build_filename(HOME,".local/share/heritage",NULL);
     prefs=g_build_filename(HOME,".config/heritage",NULL);
     g_mkdir_with_parents(prefs,0700);

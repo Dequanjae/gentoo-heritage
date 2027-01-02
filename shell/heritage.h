@@ -88,3 +88,12 @@ void menu_error(const char *);
 gboolean browser(gboolean);
 void refresh_tasks(void);
 gboolean paint_wallpaper(const char *path);
+
+void session_defaults(void);
+void reflow_dock(void);
+void reflow_larry(void);
+void settings_changed(gboolean resized);
+void display_panel(View *,Canvas *);
+void display_action(View *,int);
+void display_refresh(void);
+void display_cancel(void);

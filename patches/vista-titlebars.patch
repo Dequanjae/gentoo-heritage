@@ -1,71 +1,21 @@
 diff --git a/Makefile b/Makefile
 --- a/Makefile
 +++ b/Makefile
-@@ -2,10 +2,10 @@ CC = cc
+@@ -2,11 +2,11 @@ CC = cc
  
  PREFIX = /usr/local
  
 -LIBS = -lX11 -lXinerama -lXcursor
-+LIBS = $(shell pkg-config --libs glib-2.0 libwebp) -lm -lXft -lXrender -lXext -lX11 -lXinerama -lXcursor
++LIBS = $(shell pkg-config --libs glib-2.0 libwebp) -lm -lXft -lXrender -lXext -lX11 -lXrandr -lXcursor
  
  CPPFLAGS = -D_DEFAULT_SOURCE -D_XOPEN_SOURCE=700
 -CFLAGS = -std=c99 -pedantic -Wall -Wextra -O2 ${CPPFLAGS} -I/usr/X11R6/include
-+CFLAGS = -std=c99 -pedantic -Wall -Wextra -O2 ${CPPFLAGS} -I/usr/X11R6/include -I"$(HERITAGE_INCLUDE)" $(shell pkg-config --cflags xft glib-2.0)
 -LDFLAGS = ${LIBS} -L/usr/X11R6/lib
++CFLAGS = -std=c99 -pedantic -Wall -Wextra -O2 ${CPPFLAGS} -I/usr/X11R6/include -I"$(HERITAGE_INCLUDE)" $(shell pkg-config --cflags xft glib-2.0)
 +LDFLAGS = "$(HERITAGE_IMAGES)" ${LIBS} -L/usr/X11R6/lib
  
  SRC = sxwm.c parser.c utils.c
-diff --git a/sxwm.c b/sxwm.c
---- a/sxwm.c
-+++ b/sxwm.c
-@@ -213,7 +213,7 @@ static int mon_cnt = 0;
- static int scrw = 0;
- static int scrh = 0;
- static Bool running = False;
--static Bool global_floating = False;
-+static Bool global_floating = True;
- static Mask numlock_mask = 0;
- static Mask mode_switch_mask = 0;
- 
-@@ -1510,10 +1510,9 @@
- void quit(void)
- {
--	XSync(dpy, False);
--	XFreeCursor(dpy, cursors.move);
--	XFreeCursor(dpy, cursors.normal);
--	XFreeCursor(dpy, cursors.resize);
--	XCloseDisplay(dpy);
--	wlog("Quitting");
--	running = False;
-+	XSync(dpy, False);
-+	XFreeCursor(dpy, cursors.move);
-+	XFreeCursor(dpy, cursors.normal);
-+	XFreeCursor(dpy, cursors.resize);
-+	wlog("Quitting");
-+	running = False;
- }
-@@ -1661,13 +1660,20 @@ void resize_win_up(void)
- 	resize_win(UP);
- }
- 
-+#include "titlebar.h"
-+
- static void run(void)
- {
- 	running = True;
- 	XEvent xev;
-+	tb_sync();
- 	while (running) {
- 		XNextEvent(dpy, &xev);
--		xev_case(&xev);
-+		if (!tb_event(&xev))
-+			xev_case(&xev);
-+		if (running) tb_sync();
- 	}
-+	tb_finish();
-+	XCloseDisplay(dpy);
- }
- 
+ HDR = common.h parser.h utils.h
 diff --git a/amethyst_render.h b/amethyst_render.h
 new file mode 100644
 --- /dev/null
@@ -242,11 +192,183 @@ new file mode 100644
 +    return tb_argb(c,a,alpha);
 +}
 +#endif
+diff --git a/sxwm.c b/sxwm.c
+--- a/sxwm.c
++++ b/sxwm.c
+@@ -30,7 +30,7 @@
+ #include <X11/Xproto.h>
+ #include <X11/Xutil.h>
+ 
+-#include <X11/extensions/Xinerama.h>
++#include "monitors.h"
+ #include <X11/Xcursor/Xcursor.h>
+ 
+ #include "common.h"
+@@ -213,7 +213,7 @@ static int mon_cnt = 0;
+ static int scrw = 0;
+ static int scrh = 0;
+ static Bool running = False;
+-static Bool global_floating = False;
++static Bool global_floating = True;
+ static Mask numlock_mask = 0;
+ static Mask mode_switch_mask = 0;
+ 
+@@ -1086,8 +1086,8 @@ static void on_client_msg(XEvent* xev)
+ static void on_config_ntf(XEvent* xev)
+ {
+ 	if (xev->xconfigure.window == root) {
++		XRRUpdateConfiguration(xev);
+ 		update_mons();
+-		tile();
+ 	}
+ }
+ 
+@@ -1513,7 +1513,6 @@ void quit(void)
+ 	XFreeCursor(dpy, cursors.move);
+ 	XFreeCursor(dpy, cursors.normal);
+ 	XFreeCursor(dpy, cursors.resize);
+-	XCloseDisplay(dpy);
+ 	wlog("Quitting");
+ 	running = False;
+ }
+@@ -1661,14 +1660,26 @@ void resize_win_up(void)
+ 	resize_win(UP);
+ }
+ 
++#include "titlebar.h"
++
+ static void run(void)
+ {
+ 	running = True;
+ 	XEvent xev;
++	tb_sync();
+ 	while (running) {
+ 		XNextEvent(dpy, &xev);
+-		xev_case(&xev);
++		if (rr_event(&xev)) {
++			update_mons();
++			tb_sync();
++			continue;
++		}
++		if (!tb_event(&xev))
++			xev_case(&xev);
++		if (running) tb_sync();
+ 	}
++	tb_finish();
++	XCloseDisplay(dpy);
+ }
+ 
+ static void scan_existing_windows(void)
+@@ -1811,6 +1822,7 @@ static void setup(void)
+ 	cursors.resize = XcursorLibraryLoadCursor(dpy, "bottom_right_corner");
+ 	XDefineCursor(dpy, root, cursors.normal);
+ 
++	rr_watch(dpy,root);
+ 	update_mons();
+ 	update_struts();
+ 	update_net_client_list();
+@@ -2126,44 +2138,61 @@ static void update_modifier_masks(void)
+ 
+ static void update_mons(void)
+ {
+-	XineramaScreenInfo* info;
+-	Monitor* old = mons;
+-
+-	scrw = XDisplayWidth(dpy, DefaultScreen(dpy));
+-	scrh = XDisplayHeight(dpy, DefaultScreen(dpy));
+-
+-	for (int s = 0; s < ScreenCount(dpy); s++) {
+-		Window scr_root = RootWindow(dpy, s);
+-		XDefineCursor(dpy, scr_root, cursors.normal);
+-	}
+-
+-	if (XineramaIsActive(dpy)) {
+-		info = XineramaQueryScreens(dpy, &mon_cnt);
+-		mons = malloc(sizeof *mons * mon_cnt);
+-		if (!mons) {
+-			die(E_OOM, "monitors");
+-		}
+-		for (int i = 0; i < mon_cnt; i++) {
+-			mons[i].x = info[i].x_org;
+-			mons[i].y = info[i].y_org;
+-			mons[i].w = info[i].width;
+-			mons[i].h = info[i].height;
++	static Atom *names;
++	int n, previous=mon_cnt;
++	XRRMonitorInfo *list=rr_list(dpy,root,&n);
++	Monitor *old=mons;
++	int width=DisplayWidth(dpy,DefaultScreen(dpy)),height=DisplayHeight(dpy,DefaultScreen(dpy));
++	mon_cnt=n?n:1;
++	Monitor *next=calloc(mon_cnt,sizeof(*next));
++	Atom *ids=calloc(mon_cnt,sizeof(*ids));
++	if (!next || !ids) die(E_OOM,"monitors");
++	Bool changed=previous!=mon_cnt || scrw!=width || scrh!=height;
++	for (int i=0;i<mon_cnt;i++) {
++		Monitor *m=&next[i];
++		m->x=n?list[i].x:0; m->y=n?list[i].y:0;
++		m->w=n?list[i].width:width; m->h=n?list[i].height:height;
++		ids[i]=n?list[i].name:None;
++		if (!changed && (ids[i]!=names[i] || m->x!=old[i].x || m->y!=old[i].y ||
++		                 m->w!=old[i].w || m->h!=old[i].h)) changed=True;
++	}
++	if (list) XRRFreeMonitors(list);
++	if (!changed) { free(next); free(ids); return; }
++	mons=next; scrw=width; scrh=height;
++	/* Preserve monitor identity across primary changes, even for hidden workspaces. */
++	mon_cur=0;
++	for (Client *c=managed_clients;c && previous;c=c->managed_next) {
++		int before=CLAMP(c->mon,0,previous-1);
++		c->mon=0;
++		for (int i=0;i<mon_cnt;i++) if (names[before]==ids[i]) { c->mon=i; break; }
++		Monitor *m=&mons[c->mon];
++		int dx=m->x-old[before].x, dy=m->y-old[before].y;
++		if (c->fullscreen) {
++			c->ox=CLAMP(c->ox+dx,m->x, m->x+MAX(0,m->w-c->ow));
++			c->oy=CLAMP(c->oy+dy,m->y+TB_H,m->y+MAX(TB_H,m->h-c->oh));
++			c->x=m->x; c->y=m->y; c->w=m->w; c->h=m->h;
++			XMoveResizeWindow(dpy,c->win,c->x,c->y,c->w,c->h);
++		} else if (is_floating(c)) {
++			Bar *b=tb_find(c->win);
++			int *x=b && b->minimized?&b->min_x:&c->x;
++			int *y=b && b->minimized?&b->min_y:&c->y;
++			*x=CLAMP(*x+dx,m->x+TB_F,m->x+MAX(TB_F,m->w-c->w-TB_F));
++			*y=CLAMP(*y+dy,m->y+TB_H,m->y+MAX(TB_H,m->h-c->h-54));
++			if (b && b->maximized) {
++				b->restore_x=CLAMP(b->restore_x+dx,m->x,m->x+MAX(0,m->w-b->restore_w));
++				b->restore_y=CLAMP(b->restore_y+dy,m->y+TB_H,m->y+MAX(TB_H,m->h-b->restore_h));
++				b->max_x=*x=m->x+TB_F; b->max_y=*y=m->y+TB_H;
++				b->max_w=c->w=MAX(1,m->w-2*cfg.border_width-2*TB_F);
++				b->max_h=c->h=MAX(1,m->h-54-TB_H-TB_F-2*cfg.border_width);
++			}
++			XMoveResizeWindow(dpy,c->win,c->x,c->y,c->w,c->h);
+ 		}
+-		XFree(info);
+ 	}
+-	else {
+-		mon_cnt = 1;
+-		mons = malloc(sizeof *mons);
+-		if (!mons) {
+-			die(E_OOM, "monitor");
+-		}
+-		mons[0].x = 0;
+-		mons[0].y = 0;
+-		mons[0].w = scrw;
+-		mons[0].h = scrh;
++	free(names); names=ids; free(old);
++	if (previous) {
++		if (workspaces[ws_cur].focused) mon_cur=workspaces[ws_cur].focused->mon;
++		tile();
+ 	}
+-
+-	free(old);
+ }
+ 
+ static void update_net_client_list(void)
 diff --git a/titlebar.h b/titlebar.h
 new file mode 100644
 --- /dev/null
 +++ b/titlebar.h
-@@ -0,0 +1,558 @@
+@@ -0,0 +1,556 @@
 +/* Amethyst window decorations. Included once by sxwm.c. */
 +#include <X11/extensions/shape.h>
 +#include <X11/extensions/Xrender.h>
@@ -274,7 +396,7 @@ new file mode 100644
 +    int max_x, max_y, max_w, max_h;
 +    int x, y, w, h, dw, dh, active, hover, pressed, draw_hover, draw_pressed, draw_max;
 +    int drag, drag_x, drag_y, start_x, start_y, start_w, start_h;
-+    unsigned long name_hash;
++    Bool name_dirty;
 +    Bool icon_loaded, has_icon;
 +    uint32_t icon[TB_ICON][TB_ICON];
 +} Bar;
@@ -441,15 +563,10 @@ new file mode 100644
 +static void tb_draw(Client *c, Bar *b, int w, int h)
 +{
 +    int on = workspaces[ws_cur].focused == c;
++    if (!b->name_dirty && b->icon_loaded && b->pix && b->dw==w && b->dh==h &&
++        b->active==on && b->draw_hover==b->hover && b->draw_pressed==b->pressed &&
++        b->draw_max==b->maximized) return;
 +    char *name = tb_name(c->win);
-+    unsigned long sum = 5381;
-+    for (char *p = name; p && *p; p++) sum = sum*33+(unsigned char)*p;
-+    if (b->icon_loaded && b->pix && b->dw == w && b->dh == h && b->active == on &&
-+        b->name_hash == sum && b->draw_hover == b->hover &&
-+        b->draw_pressed == b->pressed && b->draw_max == b->maximized) {
-+        if (name) XFree(name);
-+        return;
-+    }
 +    Pixmap pix = XCreatePixmap(dpy,b->bar,w,h,tb_depth);
 +    GC gc = XCreateGC(dpy,pix,0,NULL);
 +    XImage *im = XCreateImage(dpy,tb_visual,tb_depth,ZPixmap,0,NULL,w,h,32,0);
@@ -499,7 +616,7 @@ new file mode 100644
 +    if (b->pix) XFreePixmap(dpy,b->pix);
 +    b->pix = pix;
 +    if (b->dw != w || b->dh != h) tb_shape(b,w,h);
-+    b->dw=w; b->dh=h; b->active=on; b->name_hash=sum;
++    b->dw=w; b->dh=h; b->active=on; b->name_dirty=False;
 +    b->draw_hover=b->hover; b->draw_pressed=b->pressed; b->draw_max=b->maximized;
 +    XClearWindow(dpy,b->bar);
 +    if (name) XFree(name);
@@ -746,6 +863,9 @@ new file mode 100644
 +    if (b && ev->type==PropertyNotify && b->win==ev->xproperty.window &&
 +        (ev->xproperty.atom==tb_icon_atom || ev->xproperty.atom==XA_WM_CLASS))
 +        b->icon_loaded=False;
++    if (b && ev->type==PropertyNotify && b->win==ev->xproperty.window &&
++        (ev->xproperty.atom==tb_name_atom || ev->xproperty.atom==XA_WM_NAME))
++        b->name_dirty=True;
 +    if (!b || ev->xany.window!=b->bar) return False;
 +    Client *c=tb_client(b->win);
 +    if (!c) return True;

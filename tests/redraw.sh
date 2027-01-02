@@ -7,10 +7,10 @@ trap 'rm -rf "$tmp"' EXIT
 export HOME=$tmp
 for variant in reference candidate; do
     dir=./shell
-    libs='xft xrender libwebp'
+    libs='xft xrender libwebp xrandr'
     if [[ $variant == reference ]]; then
         dir=$baseline/shell
-        libs='pangocairo cairo-xlib gdk-pixbuf-2.0'
+        libs='xft xrender libwebp xinerama'
     fi
     objects=()
     for source in "$dir"/*.c; do
@@ -18,7 +18,7 @@ for variant in reference candidate; do
         objects+=("$source")
     done
     cc -std=c11 -O2 -I"$dir" tests/redraw.c "${objects[@]}" \
-       -o "$tmp/$variant" $(pkg-config --cflags --libs gio-2.0 $libs x11 xinerama xext) -lm
+       -o "$tmp/$variant" $(pkg-config --cflags --libs gio-2.0 $libs x11 xext) -lm
 done
 export baseline
 xvfb-run -a -s '-screen 0 1280x800x24 -noreset' bash -ec '

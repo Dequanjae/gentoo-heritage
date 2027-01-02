@@ -2,7 +2,7 @@
 #include <X11/cursorfont.h>
 #include <X11/Xutil.h>
 #include <X11/extensions/shape.h>
-#include <X11/extensions/Xinerama.h>
+#include "monitors.h"
 
 #include <glib-unix.h>
 #include <locale.h>
@@ -16,13 +16,51 @@ static Atom wm_delete,clients;
 static XIM im;
 static View *views[16],*grabbed;
 static Atom atom(const char *s) { return XInternAtom(display,s,False); }
-Box area(void) {
-    Box b={0,0,DisplayWidth(display,DefaultScreen(display)),DisplayHeight(display,DefaultScreen(display))};
+static Box primary;
+static int root_w,root_h;
+static guint pending;
+Box area(void) { return primary; }
+static gboolean monitors_changed(gpointer initial) {
+    pending=0;
     int n=0;
-    XineramaScreenInfo *screens=XineramaQueryScreens(display,&n);
-    if(n) b=(Box){screens[0].x_org,screens[0].y_org,screens[0].width,screens[0].height};
-    if(screens) XFree(screens);
-    return b;
+    XRRMonitorInfo *m=rr_list(display,root,&n);
+    int w=DisplayWidth(display,DefaultScreen(display)),h=DisplayHeight(display,DefaultScreen(display));
+    Box b=n?(Box){m->x,m->y,m->width,m->height}:(Box){0,0,w,h};
+    if(m) XRRFreeMonitors(m);
+    gboolean resized=w!=root_w || h!=root_h;
+    gboolean moved=resized || b.x!=primary.x || b.y!=primary.y || b.w!=primary.w || b.h!=primary.h;
+    primary=b; root_w=w; root_h=h;
+    if(!initial) {
+        if(moved) { dismiss_menu(); reflow_dock(); reflow_larry(); }
+        settings_changed(resized);
+    }
+    return G_SOURCE_REMOVE;
+}
+void session_defaults(void) {
+    const char *value=g_getenv("HERITAGE_LOCK_SECONDS");
+    char *end=NULL;
+    gint64 delay=value?g_ascii_strtoll(value,&end,10):600;
+    if(delay<1 || delay>32767 || (end && *end)) {
+        g_warning("Invalid HERITAGE_LOCK_SECONDS, using 600");
+        delay=600;
+    }
+    int timeout,interval,blank,expose;
+    XGetScreenSaver(display,&timeout,&interval,&blank,&expose);
+    XSetScreenSaver(display,delay,delay,blank,expose);
+    const char *theme=g_getenv("XCURSOR_THEME");
+    if(!theme || !*theme || strpbrk(theme,"\r\n")) return;
+    // Preserve other root resources verbatim, including comments and escapes.
+    const char *db=XResourceManagerString(display);
+    g_auto(GStrv) lines=g_strsplit(db?db:"","\n",-1);
+    g_autoptr(GString) result=g_string_new(NULL);
+    for(int i=0;lines[i];i++) {
+        if(g_str_has_prefix(lines[i],"Xcursor.theme:") || g_str_has_prefix(lines[i],"Xcursor.size:")) continue;
+        if(*lines[i] || lines[i+1]) g_string_append_printf(result,"%s\n",lines[i]);
+    }
+    g_string_append_printf(result,"Xcursor.theme: %s\nXcursor.size: 32\n",theme);
+    if(result->len+32<4UL*XMaxRequestSize(display))
+        XChangeProperty(display,RootWindow(display,0),XA_RESOURCE_MANAGER,XA_STRING,8,
+                        PropModeReplace,(unsigned char *)result->str,result->len);
 }
 void shape(View *v,GArray *r) {
     XShapeCombineRectangles(display,v->id,ShapeBounding,0,0,(XRectangle *)r->data,r->len,ShapeSet,Unsorted);
@@ -185,16 +223,33 @@ static void dispatch(View *v,XEvent *e) {
 static gboolean prepare(GSource *s,gint *timeout) { *timeout=-1; return XPending(display)>0; }
 static gboolean ready(GSource *s) { return XPending(display)>0; }
 static gboolean drain(GSource *s,GSourceFunc f,gpointer data) {
+    gboolean tasks_changed=FALSE;
     for(int j=0;j<128 && XPending(display);j++) {
         XEvent e;
         XNextEvent(display,&e);
-        if(e.type==PropertyNotify && e.xproperty.window==root && e.xproperty.atom==clients) refresh_tasks();
+        if(rr_event(&e) || (e.type==ConfigureNotify && e.xconfigure.window==root)) {
+            if(e.type==ConfigureNotify) XRRUpdateConfiguration(&e);
+            if(!pending) pending=g_timeout_add(45,monitors_changed,NULL);
+            continue;
+        }
+        if(e.type==PropertyNotify && e.xproperty.window==root && e.xproperty.atom==clients) {
+            tasks_changed=TRUE; continue;
+        }
+        // Coalesce adjacent motion only, never cross clicks, keys or windows.
+        while(e.type==MotionNotify && j<127 && XEventsQueued(display,QueuedAlready)) {
+            XEvent next;
+            XPeekEvent(display,&next);
+            if(next.type!=MotionNotify || next.xmotion.window!=e.xmotion.window ||
+               next.xmotion.state!=e.xmotion.state) break;
+            XNextEvent(display,&e); j++;
+        }
         if(XFilterEvent(&e,None)) continue;
         for(unsigned i=0;i<G_N_ELEMENTS(views);i++) if(views[i] && views[i]->id==e.xany.window) {
             dispatch(views[i],&e);
             break;
         }
     }
+    if(tasks_changed) refresh_tasks();
     return TRUE;
 }
 void init_display(void) {
@@ -218,7 +273,9 @@ void init_display(void) {
     cmap=XCreateColormap(display,root,visual,AllocNone);
     wm_delete=atom("WM_DELETE_WINDOW");
     clients=atom("_NET_CLIENT_LIST");
-    XSelectInput(display,root,PropertyChangeMask);
+    XSelectInput(display,root,PropertyChangeMask|StructureNotifyMask);
+    rr_watch(display,root);
+    monitors_changed(GINT_TO_POINTER(1));
     im=XOpenIM(display,NULL,NULL,NULL);
     static GSourceFuncs funcs={.prepare=prepare,.check=ready,.dispatch=drain};
     GSource *s=g_source_new(&funcs,sizeof(GSource));

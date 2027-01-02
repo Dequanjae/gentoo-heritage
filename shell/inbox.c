@@ -191,3 +191,9 @@ void start_inbox(void) {
     }
     g_dbus_node_info_unref(node);
 }
+
+void reflow_larry(void) {
+    if(!popup.id) return;
+    Box m=area();
+    XMoveWindow(display,popup.id,m.x+m.w-popup.width-12,m.y+m.h-popup.height-68);
+}

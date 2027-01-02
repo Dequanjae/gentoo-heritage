@@ -40,9 +40,9 @@ as_root() {
 build_shell() (
     out=${1:-build/heritage-shell}
     mkdir -p "$(dirname "$out")"
-    libs='gio-2.0 libwebp xft xrender x11 xinerama xext'
+    libs='gio-2.0 libwebp xft xrender x11 xrandr xext'
     pkg-config --exists $libs || {
-        echo 'Need GLib, libwebp, Xft, XRender and X11 development packages' >&2
+        echo 'Need GLib, libwebp, Xft, XRender, Xrandr and X11 development packages' >&2
         exit 1
     }
     tmp=$(mktemp "$out.XXXXXX")
@@ -64,7 +64,7 @@ build_sxwm() (
     for command in git make cc pkg-config; do
         command -v "$command" >/dev/null || { echo "Missing $command" >&2; exit 1; }
     done
-    pkg-config --exists x11 xext xft xrender xinerama xcursor glib-2.0 libwebp ||
+    pkg-config --exists x11 xext xft xrender xrandr xcursor glib-2.0 libwebp ||
         { echo "Missing libwebp or X11 development libraries; see README.md." >&2; exit 1; }
     if [ ! -e "$src" ]; then
         mkdir -p "$(dirname "$src")"

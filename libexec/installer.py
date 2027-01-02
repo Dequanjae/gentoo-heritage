@@ -12,11 +12,11 @@ from pathlib import Path
 
 GROUPS = {
     'core': """dev-vcs/git virtual/pkgconfig x11-base/xorg-server x11-apps/xinit
-        x11-apps/xrdb x11-libs/libX11
-        x11-libs/libXft x11-libs/libXrender x11-libs/libXinerama x11-libs/libXcursor
+        x11-libs/libX11
+        x11-libs/libXft x11-libs/libXrender x11-libs/libXrandr x11-libs/libXcursor
         x11-libs/libXext dev-libs/glib media-libs/libwebp
         sys-apps/dbus x11-misc/picom
-        x11-terms/st x11-misc/slock x11-misc/xss-lock x11-apps/xset sys-auth/elogind
+        x11-terms/st x11-misc/slock x11-misc/xss-lock sys-auth/elogind
         media-fonts/dejavu x11-themes/adwaita-icon-theme x11-misc/xdg-utils""".split(),
     'apps': ['sys-apps/flatpak','sys-apps/xdg-desktop-portal','sys-apps/xdg-desktop-portal-gtk'],
     'development': ['dev-build/cmake','app-alternatives/ninja','dev-debug/gdb'],

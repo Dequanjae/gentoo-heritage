@@ -11,24 +11,17 @@ if [[ -z ${DBUS_SESSION_BUS_ADDRESS:-} && ${1:-} != --bus ]]; then exec dbus-run
 state=$HOME/.local/state/heritage
 mkdir -p "$state"
 exec >>"$state/session.log" 2>&1
-if [[ -n ${XCURSOR_THEME:-} ]]; then printf 'Xcursor.theme: %s\nXcursor.size: 32\n' "$XCURSOR_THEME" | xrdb -merge; fi
 dbus-update-activation-environment DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_DATA_DIRS || :
 pids=()
 cleanup(){ for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || :; done; }
 trap cleanup EXIT
 trap 'exit 0' INT TERM HUP
-delay=${HERITAGE_LOCK_SECONDS:-600}
-if [[ ! $delay =~ ^[1-9][0-9]{0,4}$ ]] || (( delay > 32767 )); then
- echo 'Invalid HERITAGE_LOCK_SECONDS, using 600'
- delay=600
-fi
 warning=""
 if command -v slock >/dev/null && command -v xss-lock >/dev/null; then
  if ! gdbus call --system --dest org.freedesktop.login1 --object-path /org/freedesktop/login1 \
      --method org.freedesktop.login1.Manager.GetSessionByPID "$$" >/dev/null; then
   warning='No registered login session. Automatic locking may fail. Check elogind.'
  fi
- xset s "$delay" "$delay" || warning='Could not configure the X11 idle timer.'
  xss-lock -- slock & pids+=($!)
 else
  warning='Automatic locking unavailable. Install core and restart Heritage.'
