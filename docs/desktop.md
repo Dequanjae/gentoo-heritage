@@ -50,6 +50,6 @@ The [C sources](../shell) build with `bash install.sh build shell`. The window m
 
 ## Assets and credits
 
-This repository contains personal wallpapers, icons and cursors. Keep it private unless you have reviewed their redistribution rights. The [bundled HTML preview](../preview/index.html) is an older layout illustration. The [README screenshot](../README.md) comes from a running session.
+This repository contains personal wallpapers, icons and cursors. Keep it private unless you have reviewed their redistribution rights. The [README screenshot](../README.md) comes from a running session.
 
 The patch derives from the supplied Vista SXWM project. Preview icons include [KDE Breeze artwork](https://invent.kde.org/frameworks/breeze-icons) by Uri Herrera and contributors, LGPL-3.0-or-later. Third-party materials retain their original licenses.
