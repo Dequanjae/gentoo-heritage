@@ -6,8 +6,8 @@ The reference target is amd64 glibc with the Gentoo 23.0 desktop profile, OpenRC
 
 ~~~bash
 git fetch origin
-git switch dev/native-randr
-git pull --ff-only origin dev/native-randr
+git switch main
+git pull --ff-only origin main
 bash install.sh
 ~~~
 

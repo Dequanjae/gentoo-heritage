@@ -1,6 +1,6 @@
 # Desktop guide
 
-*Captured at 1280 × 800 by the [Xvfb session test](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53273436687) on [979ee96](https://github.com/Dequanjae/gentoo-heritage/commit/979ee968db0224278087a13e6e1870b966e44ad1). This capture uses XRender. The test account is named runner. The network message is a test notification. Your profile, wallpaper, available applications and icons will vary.*
+*Captured at 1280 × 800 by the [Xvfb session test](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53277103521) on [7fe2ad3](https://github.com/Dequanjae/gentoo-heritage/commit/7fe2ad3c42f595a998854e8087a1b99d5cca277a). Picom uses the default GLX profile with software rendering. The test account is named runner. The network message is a test notification. Your profile, wallpaper, available applications and icons will vary.*
 
 ## Using the Clay launcher
 
@@ -45,8 +45,8 @@ The GLX configuration repaints the full frame to avoid stale pixels behind the g
 
 The [C sources](../shell) build with `bash install.sh build shell`. The window manager is built separately by `bash install.sh build sxwm` from SXWM revision `f121814` with the included Vista titlebar patch. Run `bash install.sh check` as a regular user for the installer, renderer and recovery tests.
 
-- [Ubuntu/Xvfb](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53273436687) compiled both programs, launched the session and tested the launcher with mouse and keyboard input, checked the rendered panel contrast on XRender and software GLX, and exercised notifications and settings. The lock test uses real xss-lock with a stand-in for slock and a simulated login1 service. It checks Super+L, two X11 screensaver activations and a sleep signal. Authentication and physical suspend require local testing.
-- [Gentoo OpenRC](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53273436705) resolved core with the dummy X driver. The NVIDIA check only exercises the package planner. Physical GPU operation, suspend and EFISTUB boot still require hardware testing.
+- [Ubuntu/Xvfb](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53277103521) compiled both programs, launched the session and tested the launcher with mouse and keyboard input, checked the rendered panel contrast on XRender and software GLX, and exercised notifications and settings. The lock test uses real xss-lock with a stand-in for slock and a simulated login1 service. It checks Super+L, two X11 screensaver activations and a sleep signal. Authentication and physical suspend require local testing.
+- [Gentoo OpenRC](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53277103492) resolved core with the dummy X driver. The NVIDIA check only exercises the package planner. Physical GPU operation, suspend and EFISTUB boot still require hardware testing.
 
 ## Assets and credits
 
