@@ -10,7 +10,28 @@ Heritage uses Xlib for windows and input, Clay for layout, and Picom for composi
 - Text uses grayscale antialiasing. The new code handles UTF-8 prefix measurement, clipping, basic wrapping, ellipses, shadows and selection. It lacks Pango's complex shaping, bidirectional layout and automatic font fallback. Test your preferred language before switching.
 - This build needs XRender 0.10 or later and a 32-bit ARGB visual. The shell does not link Cairo, Pango, GTK or GDK. The SVG loader, other apps and desktop profile can still use these libraries separately.
 
-## Comparing the builds
+## Native RandR and redraw work
+
+The shared monitor code reads logical monitor geometry on startup and RandR events. The dock still checks power and network status on a timer. SXWM uses title and icon property notifications to invalidate unchanged frames. The shell combines adjacent motion events without crossing input boundaries and merges client-list refreshes within an event batch.
+
+Clay grids keep up to twelve sets of final cell rectangles keyed by dimensions, rows, columns and gap. The dock and Control centre each cache one additional server pixmap for their static layers. At 1280 × 62 and 724 × 548 the extra storage totals about 1.82 MiB while both are open. Each cache is released on resize or close.
+
+### Current benchmark
+
+[Verified X11 run](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53275602944) compares [961d33b](https://github.com/Dequanjae/gentoo-heritage/commit/961d33b05eb998717120aed732b524156c76adfd) against [518365d](https://github.com/Dequanjae/gentoo-heritage/commit/518365debc1776cc4f3f116b20dff1a73e53d851). Each process reports the median of five batches of 100 synchronized redraws after warm-up. The Xvfb screen was 1280 × 800 without Picom.
+
+| Measurement | Previous 1 | RandR 1 | RandR 2 | Previous 2 |
+| --- | ---: | ---: | ---: | ---: |
+| Dock, µs | 155.01 | 122.09 | 120.35 | 161.47 |
+| Settings, µs | 485.87 | 447.46 | 428.95 | 508.70 |
+| Launcher, µs | 378.39 | 372.33 | 375.67 | 376.88 |
+| Peak client RSS, KiB | 13388 | 13384 | 13620 | 13408 |
+
+Averaging the two medians per revision gives 23% less dock redraw time and 12% less Settings redraw time. Launcher results were within 1%. The client RSS measurement excludes the server pixmaps. These figures measure full redraws in a virtual server. Physical NVIDIA performance, monitor hotplug and perceived latency require hardware testing.
+
+The same run used a nested Xephyr server to check the dock position after resizing, previewing a different mode in Settings and reverting. [Gentoo dependency checks](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53275602913) cover package resolution and the kernel exclusion guard.
+
+## Historical Cairo comparison
 
 The [reference](https://github.com/Dequanjae/gentoo-heritage/commit/c28bf0a684b88a0cdaca2dd8e61c992970cd4849) uses Cairo and Pango. Both revisions run the same [harness](../tests/redraw.c) on one 1280 × 800 Xvfb server without Picom. Each surface gets ten warm-up redraws, then five batches of 100 full redraws with an XSync after each. Each process reports the median batch time per redraw. The order is reference, candidate, candidate, reference.
 
@@ -27,10 +48,10 @@ The launcher benefits most from retaining the glass and profile background. The 
 
 These measurements include the new caching strategy. They describe steady-state redraws, not startup, input latency, display refresh rate or NVIDIA performance. Peak client RSS excludes X server allocations, Picom and GPU memory.
 
-To reproduce, use a separate reference checkout with both sets of build dependencies available. The comparison needs Xvfb and xauth. Only the reference needs Cairo and Pango development files.
+The current harness compares the native RandR build with the last Xinerama build. It needs Xvfb and xauth, libXrandr for the candidate and libXinerama for the reference. Both use XRender and Xft.
 
 ~~~bash
-git worktree add --detach ../heritage-reference c28bf0a684b88a0cdaca2dd8e61c992970cd4849
+git worktree add --detach ../heritage-reference 961d33b05eb998717120aed732b524156c76adfd
 bash tests/redraw.sh ../heritage-reference
 ~~~
 
