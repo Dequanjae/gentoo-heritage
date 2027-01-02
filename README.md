@@ -10,6 +10,14 @@ The shell and SXWM share libwebp and NanoSVG. Bundled artwork ships as WebP. PNG
 
 [Desktop guide](docs/desktop.md) · [Installer and recovery](docs/install.md) · [Renderer benchmarks](docs/renderer.md) · [Tests](https://github.com/Dequanjae/gentoo-heritage/actions)
 
+## What comes with Heritage
+
+**Core** builds patched SXWM and the C shell with the launcher, dock, Larry notifications, wallpaper slideshow, basic settings and power menu. Portage supplies Xorg, Picom, D-Bus, elogind, st, slock and xss-lock. Fetch builds under your user account.
+
+**Optional** package group 2 adds Flatpak and the GTK portal backend. Choose each app separately. Group 4 adds CMake, Ninja and GDB.
+
+**Bring your own** file manager, archive utility, editor, image viewer and media player. Super+E uses the default folder handler. The session starts from a TTY. Updates preserve applications you already installed.
+
 ## Fresh install
 
 From a working Gentoo terminal, run as your **regular desktop user** with Git, Python 3 and sudo or doas available.

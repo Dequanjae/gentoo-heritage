@@ -22,13 +22,25 @@ if [[ ! $delay =~ ^[1-9][0-9]{0,4}$ ]] || (( delay > 32767 )); then
  echo 'Invalid HERITAGE_LOCK_SECONDS, using 600'
  delay=600
 fi
+warning=""
 if command -v slock >/dev/null && command -v xss-lock >/dev/null; then
- xset s "$delay" "$delay" || echo 'Could not configure the X11 idle timer'
+ if ! gdbus call --system --dest org.freedesktop.login1 --object-path /org/freedesktop/login1 \
+     --method org.freedesktop.login1.Manager.GetSessionByPID "$$" >/dev/null; then
+  warning='No registered login session. Automatic locking may fail. Check elogind.'
+ fi
+ xset s "$delay" "$delay" || warning='Could not configure the X11 idle timer.'
  xss-lock -- slock & pids+=($!)
 else
- echo 'Automatic locking unavailable. Install core and restart Heritage.'
+ warning='Automatic locking unavailable. Install core and restart Heritage.'
 fi
 picom --config "$base/picom/${HERITAGE_PICOM:-picom}.conf" & pids+=($!)
 "$HOME/.local/bin/heritage-shell" & pids+=($!)
 "$HOME/.local/bin/heritage-sxwm" & wm=$!; pids+=($wm)
+if [[ -n $warning ]]; then
+ echo "$warning"
+ (gdbus wait --session --timeout 5 org.freedesktop.Notifications &&
+  gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications \
+   --method org.freedesktop.Notifications.Notify Heritage 0 dialog-warning 'Screen locking' "$warning" '[]' '{}' 0) &
+ pids+=($!)
+fi
 wait "$wm"

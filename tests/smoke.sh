@@ -9,9 +9,13 @@ export HERITAGE_PICOM=${HERITAGE_PICOM:-picom-xrender}
 printf '%s\n' '#!/bin/sh' 'touch "$HOME/lock-called"' > "$HOME/.local/bin/slock"
 chmod +x "$HOME/.local/bin/slock"
 export HERITAGE_LOCK_SECONDS=600
+export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"
+/usr/bin/python3 tests/login1.py &
+fixture=$!
+gdbus wait --session --timeout 5 org.freedesktop.login1
 heritage-session &
 session=$!
-trap 'kill "$session" 2>/dev/null || true' EXIT
+trap 'kill "$session" "$fixture" 2>/dev/null || true' EXIT
 for i in {1..40};do
  if gdbus call --session --dest org.gentoo.Heritage --object-path /org/gentoo/Heritage --method org.gentoo.Heritage.Help 2>/dev/null;then break;fi
  sleep .25
@@ -40,10 +44,21 @@ check_lock(){
 xdotool key super+l
 check_lock
 xset q | grep -E 'timeout: +600 +cycle: +600'
-xset s activate
+for round in 1 2; do
+ xset s activate
+ check_lock
+ xset s reset
+ sleep .3
+done
+sleep_signal(){
+ gdbus call --system --dest org.freedesktop.login1 --object-path /org/freedesktop/login1 --method org.gentoo.Test.Sleep "$1"
+}
+sleep_signal true
 check_lock
-xset s reset
-echo "Manual and X11 idle lock dispatch passed"
+sleep_signal false
+sleep .3
+pgrep -P "$session" -x xss-lock
+echo "Manual, repeated X11 and simulated sleep lock dispatch passed"
 first=$(notify-send -p 'Gentoo Heritage' 'First message')
 second=$(notify-send -p -r "$first" 'Gentoo Heritage' 'Replacement')
 test "$first" = "$second"
@@ -135,7 +150,7 @@ sleep .4
 xwininfo -root -tree | grep -i "Gentoo Heritage .* Power"
 heritage-shell help
 cat "$HOME/.local/state/heritage/session.log"
-if grep -E 'Traceback|Segmentation fault|CRITICAL|assertion failed' "$HOME/.local/state/heritage/session.log"; then exit 1;fi
+if grep -E 'Traceback|Segmentation fault|CRITICAL|[Aa]ssertion' "$HOME/.local/state/heritage/session.log"; then exit 1;fi
 heritage-shell menu
 sleep .4
 launcher=$(xdotool search --onlyvisible --name '^Heritage Launcher$' | head -1)

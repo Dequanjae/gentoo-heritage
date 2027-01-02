@@ -200,7 +200,7 @@ select_packages() {
     local -a browsers=(none flatpak)
     cat <<'PACKAGES'
 
-  1  Core desktop        SXWM, Heritage, X11, st, Fetch and Picom
+  1  Core desktop        SXWM, Heritage, X11, st, Fetch, Picom and screen locking
   2  Flatpak support     Flatpak, XDG portal and GTK backend
   4  Development         CMake, Ninja and GDB
   8  Complete            Groups 1, 2 and 4

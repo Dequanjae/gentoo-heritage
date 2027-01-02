@@ -17,7 +17,7 @@ The desktop action always includes core. The packages-only, offline plan and pre
 
 | Number | Group | Contents |
 | --- | --- | --- |
-| 1 | core | SXWM, C shell, st, Fetch, Xorg, Picom, D-Bus, fonts and X11 helpers |
+| 1 | core | SXWM, C shell, st, Fetch, slock, xss-lock, xset, elogind, Xorg, Picom, D-Bus, fonts and X11 helpers |
 | 2 | apps | Flatpak, xdg-desktop-portal and the GTK backend |
 | 4 | development | CMake, Ninja and GDB |
 | 8 | complete | Groups 1, 2 and 4 |
@@ -25,7 +25,7 @@ The desktop action always includes core. The packages-only, offline plan and pre
 
 ## Native and portable applications
 
-Portage excludes binary packages for `x11-terms/st`, `x11-misc/slock` and `x11-misc/xss-lock` during merges. If st is already current, Portage may leave it in place. The user installation builds [Fetch](https://github.com/areofyl/fetch/tree/81eb71d960a7d899f0dc1544d56cb4bf62adfeec) from pinned source alongside the shell and SXWM. It checks the build before deployment. Super+Enter runs the private Fetch binary in st with `-l gentoo`. Exit Fetch to reach the shell. No global fetch binary is replaced.
+Portage excludes binary packages for `x11-terms/st`, `x11-misc/slock` and `x11-misc/xss-lock` during merges. Portage may leave already current builds in place. The user installation builds [Fetch](https://github.com/areofyl/fetch/tree/81eb71d960a7d899f0dc1544d56cb4bf62adfeec) from pinned source alongside the shell and SXWM. It checks the build before deployment. Super+Enter runs the private Fetch binary in st with `-l gentoo`. Exit Fetch to reach the shell. No global fetch binary is replaced.
 
 For the desktop plus Flatpaks use menu action 1 and package groups `1 2`. Select apps at the final prompt. For packages-only, offline or chroot installs, install the apps as your desktop account after boot. Action 4 accepts individual choices or `all`. The direct equivalents are below.
 
