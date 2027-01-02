@@ -84,3 +84,4 @@ Bundled artwork uses WebP. NanoSVG handles SVG, and the native loader converts e
 ## Verification
 
 Run `bash install.sh check` for local tests. The [X11 workflow](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53277103521) builds both programs and tests interaction, rendering, virtual mode changes and rollback. The [Gentoo workflow](https://github.com/Dequanjae/gentoo-heritage/actions/runs/53277103492) checks Portage dependency plans and kernel protection. Physical NVIDIA performance, monitor hotplug, password authentication and suspend still need testing on real hardware.
+-DEquanaje
