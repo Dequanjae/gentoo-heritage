@@ -32,7 +32,7 @@ The GLX configuration repaints the full frame to avoid stale pixels behind the g
 | Super + Enter | Open st with Fetch |
 | Super + B | Open the browser |
 | Super + R | Open Heritage application search |
-| Super + L | Run your configured heritage-locker, if present |
+| Super + L | Lock the screen with slock |
 | Super + Shift + E | End the SXWM session immediately. Save your work first |
 
 - **Profile** — Set your display name and avatar in `~/.config/heritage/profile.ini` or supply `~/.face`.

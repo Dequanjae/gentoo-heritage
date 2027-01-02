@@ -82,8 +82,8 @@ gboolean run(const char *cmd,const char *arg) {
 void perform(const char *cmd) {
     if(*cmd!='@') { run(cmd,NULL); return; }
     if(!strcmp(cmd,"@lock")) {
-        if(available("heritage-locker")) run("heritage-locker",NULL);
-        else message("Screen NOT locked. Configure a trusted heritage-locker executable.");
+        dismiss_menu();
+        run("heritage-shell lock",NULL);
         return;
     }
     if(!strcmp(cmd,"@home")) { run("xdg-open",HOME); return; }
@@ -112,8 +112,12 @@ gboolean browser(gboolean check) {
 int main(int argc,char **argv) {
     if(argc==2 && !strcmp(argv[1],"--check")) return 0;
     if(argc==2 && !strcmp(argv[1],"lock")) {
-        if(available("heritage-locker")) return run("heritage-locker",NULL)?0:1;
-        message("Screen NOT locked. Configure a trusted heritage-locker executable.");
+        int status;
+        g_autoptr(GError) error=NULL;
+        if(g_spawn_command_line_sync("slock",NULL,NULL,&status,&error) &&
+           g_spawn_check_wait_status(status,&error)) return 0;
+        g_printerr("slock: %s\n",error->message);
+        message("Screen NOT locked. Check slock and the Heritage session log.");
         g_autoptr(GDBusConnection) bus=g_bus_get_sync(G_BUS_TYPE_SESSION,NULL,NULL);
         if(bus) g_dbus_connection_flush_sync(bus,NULL,NULL);
         return 1;

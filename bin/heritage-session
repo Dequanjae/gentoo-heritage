@@ -17,6 +17,17 @@ pids=()
 cleanup(){ for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || :; done; }
 trap cleanup EXIT
 trap 'exit 0' INT TERM HUP
+delay=${HERITAGE_LOCK_SECONDS:-600}
+if [[ ! $delay =~ ^[1-9][0-9]{0,4}$ ]] || (( delay > 32767 )); then
+ echo 'Invalid HERITAGE_LOCK_SECONDS, using 600'
+ delay=600
+fi
+if command -v slock >/dev/null && command -v xss-lock >/dev/null; then
+ xset s "$delay" "$delay" || echo 'Could not configure the X11 idle timer'
+ xss-lock -- slock & pids+=($!)
+else
+ echo 'Automatic locking unavailable. Install core and restart Heritage.'
+fi
 picom --config "$base/picom/${HERITAGE_PICOM:-picom}.conf" & pids+=($!)
 "$HOME/.local/bin/heritage-shell" & pids+=($!)
 "$HOME/.local/bin/heritage-sxwm" & wm=$!; pids+=($wm)

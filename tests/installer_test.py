@@ -108,7 +108,7 @@ class Tests(unittest.TestCase):
         with patch.object(i,'run',return_value=(0,'')) as run:
             i.pretend(jobs['core'])
             args=run.call_args.args[0]
-            for flag in ['--usepkg-exclude=x11-terms/st','--pretend','--autounmask=n','--autounmask-write=n','--exclude']:
+            for flag in ['--usepkg-exclude=x11-terms/st x11-misc/slock x11-misc/xss-lock','--pretend','--autounmask=n','--autounmask-write=n','--exclude']:
                 self.assertIn(flag,args)
             self.assertIn('sys-kernel/*',args[args.index('--exclude')+1])
 

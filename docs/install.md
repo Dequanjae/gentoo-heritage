@@ -6,8 +6,8 @@ The reference target is amd64 glibc with the Gentoo 23.0 desktop profile, OpenRC
 
 ~~~bash
 git fetch origin
-git switch dev/webp-icons
-git pull --ff-only origin dev/webp-icons
+git switch main
+git pull --ff-only origin main
 bash install.sh
 ~~~
 
@@ -25,7 +25,7 @@ The desktop action always includes core. The packages-only, offline plan and pre
 
 ## Native and portable applications
 
-Portage excludes binary packages for `x11-terms/st` during merges. If st is already current, Portage may leave it in place. The user installation builds [Fetch](https://github.com/areofyl/fetch/tree/81eb71d960a7d899f0dc1544d56cb4bf62adfeec) from pinned source alongside the shell and SXWM. It checks the build before deployment. Super+Enter runs the private Fetch binary in st with `-l gentoo`. Exit Fetch to reach the shell. No global fetch binary is replaced.
+Portage excludes binary packages for `x11-terms/st`, `x11-misc/slock` and `x11-misc/xss-lock` during merges. If st is already current, Portage may leave it in place. The user installation builds [Fetch](https://github.com/areofyl/fetch/tree/81eb71d960a7d899f0dc1544d56cb4bf62adfeec) from pinned source alongside the shell and SXWM. It checks the build before deployment. Super+Enter runs the private Fetch binary in st with `-l gentoo`. Exit Fetch to reach the shell. No global fetch binary is replaced.
 
 For the desktop plus Flatpaks use menu action 1 and package groups `1 2`. Select apps at the final prompt. For packages-only, offline or chroot installs, install the apps as your desktop account after boot. Action 4 accepts individual choices or `all`. The direct equivalents are below.
 
@@ -53,7 +53,8 @@ Rerun the command to update. To remove the app, close it and delete `~/Applicati
 ## Remaining host setup
 
 - Configure a file manager for `inode/directory`. Folder shortcuts use `xdg-open`.
-- **No screen locker ships with core.** Configure a trusted executable named `heritage-locker` on PATH and test it before relying on Super+L. Suspend does not automatically lock.
+- **Screen locking** uses the Portage slock build with its managed permissions. The session starts `xss-lock -- slock`. Set `HERITAGE_LOCK_SECONDS` to 1–32767 seconds before starting Heritage to change the 600-second X11 idle timeout. This replaces the old heritage-locker hook. Avoid running another automatic locker in parallel.
+- **Check locking locally** with `heritage-doctor`, Super+L, then `xset s activate`. Type your password and press Enter to unlock each time. Check `loginctl session-status` and test suspend/resume while present. Sleep locking depends on elogind signals and may race suspend because stock slock does not acknowledge lock readiness to xss-lock. Inspect `~/.local/state/heritage/session.log` if locking fails.
 - Settings shows the current display size and network availability. Optional commands enable more functions when present. Use `xrandr` for an output report, `nmtui` to edit connections and `wpctl` for volume and mute. No native resolution editor or audio device picker ships yet.
 - Configuration changes affect new deployments. Existing personal overrides, installed packages, archive associations and display-manager services stay intact. Review preserved custom shortcuts if you previously used Rofi or i3lock.
 

@@ -16,7 +16,7 @@ GROUPS = {
         x11-libs/libXft x11-libs/libXrender x11-libs/libXinerama x11-libs/libXcursor
         x11-libs/libXext dev-libs/glib media-libs/libwebp
         sys-apps/dbus x11-misc/picom
-        x11-terms/st
+        x11-terms/st x11-misc/slock x11-misc/xss-lock x11-apps/xset sys-auth/elogind
         media-fonts/dejavu x11-themes/adwaita-icon-theme x11-misc/xdg-utils""".split(),
     'apps': ['sys-apps/flatpak','sys-apps/xdg-desktop-portal','sys-apps/xdg-desktop-portal-gtk'],
     'development': ['dev-build/cmake','app-alternatives/ninja','dev-debug/gdb'],
@@ -26,7 +26,7 @@ MODES = [*GROUPS,'complete','all','browser']
 CONF = Path('/etc/portage')
 BACKUPS = Path('/var/backups/gentoo-heritage')
 # Exclude boot components even if a driver requests an update.
-COMMON = ['emerge','--usepkg-exclude=x11-terms/st','--ignore-default-opts','--color=n','--verbose','--nospinner',
+COMMON = ['emerge','--usepkg-exclude=x11-terms/st x11-misc/slock x11-misc/xss-lock','--ignore-default-opts','--color=n','--verbose','--nospinner',
           '--changed-use','--autounmask-write=n','--autounmask-continue=n','--exclude',
           'sys-kernel/* sys-boot/*']
 ENV = dict(os.environ, LC_ALL='C', NOCOLOR='true')

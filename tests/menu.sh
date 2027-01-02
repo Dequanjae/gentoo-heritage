@@ -11,7 +11,7 @@ if run_menu $'7\n1;echo\n' >/dev/null 2>&1; then exit 1; fi
 if run_menu $'7\n1\n8\n' >/dev/null 2>&1; then exit 1; fi
 if run_menu $'7\n3\n0\n' >/dev/null 2>&1; then exit 1; fi
 plan=$(run_menu $'7\n1,2 4 2\n1\n')
-for atom in x11-terms/st sys-apps/xdg-desktop-portal-gtk dev-build/cmake sys-apps/flatpak; do
+for atom in x11-terms/st x11-misc/slock x11-misc/xss-lock x11-apps/xset sys-auth/elogind sys-apps/xdg-desktop-portal-gtk dev-build/cmake sys-apps/flatpak; do
     [[ $(grep -oF "$atom" <<< "$plan" | wc -l) == 1 ]]
 done
 [[ $plan != *steam-launcher* ]]

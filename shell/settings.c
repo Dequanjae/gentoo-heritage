@@ -192,7 +192,7 @@ static void power_draw(View *v,Canvas *c) {
     if(confirm) {
         button(v,c,b[0],5,"Cancel");
         button(v,c,b[1],6,names[confirm]);
-    } else for(int i=0;i<5;i++) button(v,c,b[i],i,!i && !resolve("heritage-locker")?"No locker installed":names[i]);
+    } else for(int i=0;i<5;i++) button(v,c,b[i],i,!i && !resolve("slock")?"No locker installed":names[i]);
 }
 static gboolean position(gpointer data) {
     Box m=area();

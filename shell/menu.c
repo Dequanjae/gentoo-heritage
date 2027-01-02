@@ -239,7 +239,7 @@ static void draw(View *w,Canvas *c) {
     type(c,offset(ask,30),"Ask Larry",11,FALSE,FALSE,0xffffff);
     type(c,ui.box[STATUS],error_text,10,FALSE,FALSE,0xffffff);
     icon(c,ui.box[POWER],"power","system-shutdown",NULL,16);
-    type(c,ui.box[LOCK],resolve("heritage-locker")?"Lock":"No lock",11,FALSE,TRUE,0xffffff);
+    type(c,ui.box[LOCK],resolve("slock")?"Lock":"No lock",11,FALSE,TRUE,0xffffff);
     type(c,ui.box[EXIT_SESSION],armed?"Confirm logout":"End session",11,FALSE,TRUE,0xffffff);
 }
 static void select_index(int next) {

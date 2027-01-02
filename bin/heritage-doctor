@@ -1,7 +1,7 @@
 #!/bin/bash
 set -u
 status=0
-for app in heritage-shell xinit startx picom dbus-run-session xdg-open st; do
+for app in heritage-shell xinit startx picom dbus-run-session xdg-open st slock xss-lock xset loginctl; do
  if ! command -v "$app" >/dev/null; then echo "Missing $app";status=1;fi
 done
 heritage-browser --check || echo "No default or supported browser installed (optional)"
@@ -10,7 +10,13 @@ for app in flatpak nmtui wpctl xrandr;do
 done
 [[ -x "$HOME/.local/bin/heritage-sxwm" ]] || { echo 'Missing patched binary';status=1; }
 [[ -f "$HOME/.config/sxwmrc" ]] || { echo 'Missing sxwmrc';status=1; }
-echo "Core checks exit status $status"
 [[ -x "$HOME/.local/share/heritage/bin/fetch" ]] || { echo 'Missing compiled Fetch'; status=1; }
-command -v heritage-locker >/dev/null || echo 'No screen locker configured'
+if [[ -n ${DISPLAY:-} && ${XDG_CURRENT_DESKTOP:-} == Heritage ]]; then
+ if ! pgrep -u "$UID" -x xss-lock >/dev/null; then echo 'Automatic locker is not running'; status=1; fi
+ if ! loginctl show-session "${XDG_SESSION_ID:-self}" >/dev/null 2>&1; then
+  echo 'Check elogind session registration before relying on suspend locking'
+  status=1
+ fi
+fi
+echo "Core checks exit status $status"
 exit "$status"

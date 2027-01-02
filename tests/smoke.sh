@@ -5,6 +5,10 @@ export PATH="$HOME/.local/bin:$PATH"
 python3 libexec/deploy.py
 timeout 60s dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' bash -eu <<'RUN'
 export HERITAGE_PICOM=${HERITAGE_PICOM:-picom-xrender}
+# Never invoke a privileged locker or request credentials on a runner.
+printf '%s\n' '#!/bin/sh' 'touch "$HOME/lock-called"' > "$HOME/.local/bin/slock"
+chmod +x "$HOME/.local/bin/slock"
+export HERITAGE_LOCK_SECONDS=600
 heritage-session &
 session=$!
 trap 'kill "$session" 2>/dev/null || true' EXIT
@@ -28,6 +32,18 @@ test "$(cat "$HOME/opened-folder")" = "$HOME"
 echo "Super+E folder handoff passed"
 notice GetServerInformation | grep Larry
 notice GetCapabilities | grep body
+check_lock(){
+ for i in {1..40};do [[ ! -f $HOME/lock-called ]] || break; sleep .1; done
+ if [[ ! -f $HOME/lock-called ]];then cat "$HOME/.local/state/heritage/session.log"; exit 1;fi
+ rm "$HOME/lock-called"
+}
+xdotool key super+l
+check_lock
+xset q | grep -E 'timeout: +600 +cycle: +600'
+xset s activate
+check_lock
+xset s reset
+echo "Manual and X11 idle lock dispatch passed"
 first=$(notify-send -p 'Gentoo Heritage' 'First message')
 second=$(notify-send -p -r "$first" 'Gentoo Heritage' 'Replacement')
 test "$first" = "$second"

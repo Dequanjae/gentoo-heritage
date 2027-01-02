@@ -15,7 +15,7 @@ The shell and SXWM share libwebp and NanoSVG. Bundled artwork ships as WebP. PNG
 From a working Gentoo terminal, run as your **regular desktop user** with Git, Python 3 and sudo or doas available.
 
 ~~~bash
-git clone --branch dev/webp-icons https://github.com/Dequanjae/gentoo-heritage.git
+git clone --branch main https://github.com/Dequanjae/gentoo-heritage.git
 cd gentoo-heritage
 bash install.sh
 ~~~
@@ -25,6 +25,7 @@ Choose **1** and enter **1 2** for core plus Flatpak support. Select apps after 
 | Application | Source |
 | --- | --- |
 | st | Portage source build on install or upgrade |
+| slock and xss-lock | Portage source builds for manual and automatic locking |
 | Fetch | Pinned C source built during user setup |
 | Chromium and Steam | User Flathub remote |
 | Photon Studio | [Tenzen Linux x64 Flatpak bundle](https://www.tenzen.studio/photon/) |
@@ -33,7 +34,7 @@ Choose **1** and enter **1 2** for core plus Flatpak support. Select apps after 
 
 Use **4** later to add individual apps. The dock pins Browser and st. Installed apps appear under All applications. See [installation notes](docs/install.md) for bundle updates, portal requirements and Steam compatibility.
 
-**Before first use**, configure a trusted screen locker and a default file manager. Core includes neither. The lock action requires a working `heritage-locker` executable on PATH. Start from a TTY. No graphical login screen is configured.
+**Before first use**, choose a default file manager. Test **Super+L** and unlock with your account password. The plain slock screen has no text field. Automatic locking defaults to 10 minutes. Verify suspend and resume with elogind on your machine. Start from a TTY. No graphical login screen is configured.
 
 For Hermes alone run `bash install.sh apps hermes`. Supply your trusted Linux x64 AppImage or type `canary` to download the preview. Back up `~/.hermes` before using Canary. This option works without Flatpak.
 
@@ -43,12 +44,12 @@ Save any local changes first. From the repository directory, run as your desktop
 
 ~~~bash
 git fetch origin
-git switch dev/webp-icons
-git pull --ff-only origin dev/webp-icons
+git switch main
+git pull --ff-only origin main
 bash install.sh
 ~~~
 
-Choose **3** to rebuild and deploy with existing dependencies, or **1** to update packages too. Restart Heritage to load the new binaries and Flatpak environment. Choose **10** to restore a previous user deployment.
+Choose **1** to install the new core locking dependencies and redeploy. Use **3** only if all dependencies are already installed. Restart Heritage to load the new binaries and Flatpak environment. Choose **10** to restore a previous user deployment.
 
 ## Installer menu
 
